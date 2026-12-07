@@ -1,0 +1,56 @@
+[package]
+name = "creatorz"
+version = "1.2.0"
+description = "Creatorz: AI studio for game assets"
+authors = ["Creatorz"]
+edition = "2021"
+rust-version = "1.77"
+
+[lib]
+name = "creatorz_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+tauri-plugin-opener = "2"
+tauri-plugin-single-instance = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["process", "io-util", "rt", "macros", "sync", "time"] }
+tiny_http = "0.12"
+ureq = { version = "2", default-features = false, features = ["json", "tls"] }
+uuid = { version = "1", features = ["v4"] }
+which = "8"
+dirs = "6"
+include_dir = "0.7"
+base64 = "0.22"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+xcap = "0.7"
+
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }
+
+# The live view of Studio captures, scales and encodes several frames a second: too slow unoptimized.
+# Image code is generic, so it is compiled inside this crate: it needs the setting too.
+[profile.dev.package.creatorz]
+opt-level = 2
+
+[profile.dev.package.image]
+opt-level = 3
+
+[profile.dev.package.xcap]
+opt-level = 3
+
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+panic = "abort"
+strip = true

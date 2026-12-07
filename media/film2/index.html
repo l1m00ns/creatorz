@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en" data-resolution="landscape">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=1920, height=1080" />
+    <script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+    <!-- three.js with the app's own geometry code and the knife project, bundled by ../three/build.mjs -->
+    <script src="lib/scene3d.js"></script>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: #0b0b0d;
+      }
+      #main {
+        position: relative;
+        width: 1920px;
+        height: 1080px;
+        overflow: hidden;
+        background: #0b0b0d;
+      }
+      .gl {
+        position: absolute;
+        left: 0;
+        top: 0;
+        width: 1920px;
+        height: 1080px;
+      }
+      #k3d-shade {
+        position: absolute;
+        inset: 0;
+        background: radial-gradient(ellipse 1300px 900px at 62% 50%, rgba(0, 0, 0, 0) 45%, rgba(0, 0, 0, 0.55));
+        pointer-events: none;
+      }
+      #flash {
+        position: absolute;
+        inset: 0;
+        background: #ffffff;
+        opacity: 0;
+        pointer-events: none;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="main" data-composition-id="main" data-start="0" data-duration="30" data-width="1920" data-height="1080">
+      <!-- the real knife in 3D: the opening, and behind the agents line -->
+      <canvas id="k3d" class="gl clip" width="1920" height="1080" data-start="0" data-duration="24.5" data-track-index="0" style="z-index: 1"></canvas>
+      <div id="k3d-shade" class="clip" data-start="0" data-duration="24.5" data-track-index="1" style="z-index: 2"></div>
+
+      <!-- scenes -->
+      <div id="open" data-composition-id="open" data-composition-src="compositions/open.html" data-start="0" data-duration="4" data-track-index="2" data-width="1920" data-height="1080" style="z-index: 9"></div>
+      <div id="reveal" data-composition-id="reveal" data-composition-src="compositions/reveal.html" data-start="3.9" data-duration="6.15" data-track-index="3" data-width="1920" data-height="1080" style="z-index: 5"></div>
+      <div id="describe" data-composition-id="describe" data-composition-src="compositions/describe.html" data-start="10" data-duration="2.05" data-track-index="4" data-width="1920" data-height="1080" style="z-index: 7"></div>
+      <div id="build" data-composition-id="build" data-composition-src="compositions/build.html" data-start="12" data-duration="2.05" data-track-index="5" data-width="1920" data-height="1080" style="z-index: 7"></div>
+      <div id="animate" data-composition-id="animate" data-composition-src="compositions/animate.html" data-start="14" data-duration="2.05" data-track-index="4" data-width="1920" data-height="1080" style="z-index: 7"></div>
+      <div id="fxsound" data-composition-id="fxsound" data-composition-src="compositions/fxsound.html" data-start="16" data-duration="2.05" data-track-index="5" data-width="1920" data-height="1080" style="z-index: 7"></div>
+      <div id="roblox" data-composition-id="roblox" data-composition-src="compositions/roblox.html" data-start="18" data-duration="4.05" data-track-index="4" data-width="1920" data-height="1080" style="z-index: 7"></div>
+      <div id="agents" data-composition-id="agents" data-composition-src="compositions/agents.html" data-start="22" data-duration="2.45" data-track-index="5" data-width="1920" data-height="1080" style="z-index: 9"></div>
+      <div id="end" data-composition-id="end" data-composition-src="compositions/end.html" data-start="24.45" data-duration="5.55" data-track-index="3" data-width="1920" data-height="1080" style="z-index: 5"></div>
+
+      <!-- the mark in 3D, over the brand grounds of the reveal and the end -->
+      <canvas id="m3d" class="gl clip" width="1920" height="1080" data-start="3.9" data-duration="26.1" data-track-index="6" style="z-index: 6"></canvas>
+      <div id="flash" class="clip" data-start="0" data-duration="30" data-track-index="7" style="z-index: 20"></div>
+
+      <!-- music: from 8.0 s into the track, so its drop lands on the cube at 8.0 s; it closes under a low-pass from 26 s -->
+      <audio id="music" class="clip" data-start="0" data-duration="30" data-volume="1" data-track-index="10" src="assets/music-v2.wav"></audio>
+      <!-- effects, all made in Creatorz's Soundz engine, kept under the music -->
+      <audio id="sfx-whip-1" class="clip" data-start="3.7" data-duration="0.6" data-volume="0.4" data-track-index="11" src="assets/sfx/whoosh-a.wav"></audio>
+      <audio id="sfx-fall" class="clip" data-start="7.45" data-duration="0.57" data-volume="0.35" data-track-index="11" src="assets/sfx/whoosh-c.wav"></audio>
+      <audio id="sfx-cube" class="clip" data-start="8" data-duration="0.73" data-volume="0.8" data-track-index="12" src="assets/sfx/cube-drop.wav"></audio>
+      <audio id="sfx-impact" class="clip" data-start="8" data-duration="1.6" data-volume="0.45" data-track-index="13" src="assets/sfx/impact.wav"></audio>
+      <audio id="sfx-dive" class="clip" data-start="9.62" data-duration="0.38" data-volume="0.4" data-track-index="11" src="assets/sfx/whoosh-b.wav"></audio>
+      <audio id="sfx-send" class="clip" data-start="11.5" data-duration="0.07" data-volume="0.7" data-track-index="12" src="assets/sfx/click.wav"></audio>
+      <audio id="sfx-zoom" class="clip" data-start="11.55" data-duration="0.45" data-volume="0.4" data-track-index="11" src="assets/sfx/whoosh-c.wav"></audio>
+      <audio id="sfx-whip-2" class="clip" data-start="13.82" data-duration="0.38" data-volume="0.3" data-track-index="11" src="assets/sfx/whoosh-b.wav"></audio>
+      <audio id="sfx-whip-3" class="clip" data-start="15.82" data-duration="0.38" data-volume="0.3" data-track-index="11" src="assets/sfx/whoosh-b.wav"></audio>
+      <audio id="sfx-whip-4" class="clip" data-start="16.85" data-duration="0.38" data-volume="0.3" data-track-index="11" src="assets/sfx/whoosh-b.wav"></audio>
+      <audio id="sfx-flick" class="clip" data-start="17.1" data-duration="0.9" data-volume="0.9" data-track-index="13" src="assets/sfx/karambit-flick.wav"></audio>
+      <audio id="sfx-whip-5" class="clip" data-start="17.82" data-duration="0.38" data-volume="0.3" data-track-index="11" src="assets/sfx/whoosh-b.wav"></audio>
+      <audio id="sfx-whip-6" class="clip" data-start="21.7" data-duration="0.6" data-volume="0.35" data-track-index="11" src="assets/sfx/whoosh-a.wav"></audio>
+      <audio id="sfx-cube-2" class="clip" data-start="25" data-duration="0.73" data-volume="0.6" data-track-index="12" src="assets/sfx/cube-drop.wav"></audio>
+      <audio id="tick-1" class="clip" data-start="10.25" data-duration="0.12" data-volume="0.2" data-track-index="14" src="assets/sfx/key-a.wav"></audio>
+      <audio id="tick-2" class="clip" data-start="10.4" data-duration="0.12" data-volume="0.18" data-track-index="15" src="assets/sfx/key-b.wav"></audio>
+      <audio id="tick-3" class="clip" data-start="10.55" data-duration="0.12" data-volume="0.2" data-track-index="14" src="assets/sfx/key-a.wav"></audio>
+      <audio id="tick-4" class="clip" data-start="10.7" data-duration="0.12" data-volume="0.18" data-track-index="15" src="assets/sfx/key-b.wav"></audio>
+      <audio id="tick-5" class="clip" data-start="10.85" data-duration="0.12" data-volume="0.2" data-track-index="14" src="assets/sfx/key-a.wav"></audio>
+      <audio id="tick-6" class="clip" data-start="11" data-duration="0.12" data-volume="0.18" data-track-index="15" src="assets/sfx/key-b.wav"></audio>
+      <audio id="tick-7" class="clip" data-start="11.15" data-duration="0.12" data-volume="0.2" data-track-index="14" src="assets/sfx/key-a.wav"></audio>
+      <audio id="tick-8" class="clip" data-start="11.3" data-duration="0.12" data-volume="0.18" data-track-index="15" src="assets/sfx/key-b.wav"></audio>
+    </div>
+    <script>
+      window.__timelines = window.__timelines || {};
+      const root = gsap.timeline({ paused: true });
+      // the whip out of the opening blurs the canvas; the drop and the dive into the cube flash
+      root.fromTo("#k3d", { filter: "blur(0px)" }, { filter: "blur(16px)", duration: 0.3, ease: "power3.in" }, 3.72);
+      root.set("#k3d", { filter: "blur(0px)" }, 4.05);
+      root.set("#flash", { opacity: 0 }, 0);
+      root.to("#flash", { opacity: 0.85, duration: 0.03 }, 7.99);
+      root.to("#flash", { opacity: 0, duration: 0.45, ease: "power2.out" }, 8.02);
+      root.to("#flash", { opacity: 1, duration: 0.12, ease: "power2.in" }, 9.88);
+      root.to("#flash", { opacity: 0, duration: 0.3, ease: "power2.out" }, 10.0);
+      root.to("#flash", { opacity: 0.6, duration: 0.02 }, 24.45);
+      root.to("#flash", { opacity: 0, duration: 0.3, ease: "power2.out" }, 24.47);
+      root.to("#flash", { opacity: 0.5, duration: 0.03 }, 24.99);
+      root.to("#flash", { opacity: 0, duration: 0.35, ease: "power2.out" }, 25.02);
+      window.__timelines["main"] = root;
+
+      // ---------------------------------------------------------------- 3D, drawn from the time alone
+      const ease = (name) => gsap.parseEase(name);
+      const seg = (t, a, b, e = "none") => ease(e)(Math.min(1, Math.max(0, (t - a) / (b - a))));
+      const mix = (a, b, p) => a + (b - a) * p;
+
+      const knife = Creatorz3D.createKnife(document.getElementById("k3d"), { width: 1920, height: 1080, pixelRatio: 1, background: 0x0b0b0d });
+      const mark = Creatorz3D.createMark(document.getElementById("m3d"), { width: 1920, height: 1080, pixelRatio: 1 });
+
+      function knifeAt(t) {
+        if (t < 4.1) {
+          // the opening: the light comes up on the knife, which spins on the second hit; then a whip
+          const whip = seg(t, 3.72, 4.05, "power3.in");
+          // the spin swings the blade up around the ring: the camera eases back and up for it, then returns
+          const spin = seg(t, 1.0, 1.55, "sine.inOut") - seg(t, 1.95, 2.7, "sine.inOut");
+          return {
+            clip: "Inspection",
+            animTime: Math.max(0, t - 0.25),
+            azimuth: mix(-38, 16, seg(t, 0, 3.75, "sine.inOut")) + 130 * whip,
+            elevation: mix(14, 5, seg(t, 0, 3.75, "sine.inOut")),
+            distance: mix(1.32, 1.08, seg(t, 0, 3.75, "power1.out")) + 0.6 * spin,
+            offsetX: -0.3,
+            offsetY: 0.12 + 0.3 * spin,
+            light: mix(-80, 40, seg(t, 0, 3.75, "sine.inOut")),
+            exposure: mix(0.25, 1, seg(t, 0, 0.8, "expo.out")),
+            bloom: 0.6,
+          };
+        }
+        // behind the agents line: close on the blade, turning slowly
+        const p = seg(t, 22, 24.5, "sine.inOut");
+        return {
+          clip: "Inspection",
+          animTime: 2.4 + (t - 22) * 0.8,
+          azimuth: mix(205, 250, p),
+          elevation: mix(-6, 6, p),
+          distance: mix(0.78, 0.66, p),
+          offsetX: 0.22,
+          roll: -14,
+          light: mix(10, 120, p),
+          exposure: mix(0.4, 1, seg(t, 22, 22.35, "expo.out")),
+          bloom: 0.7,
+        };
+      }
+
+      function markAt(t) {
+        if (t < 10.1) {
+          const turnIn = seg(t, 5.9, 7.45, "power3.inOut");
+          const land = seg(t, 7.4, 8.0, "power2.in");
+          const after = t - 8;
+          const shake = after > 0 ? Math.exp(-after * 9) * Math.sin(after * 70) * 1.1 : 0;
+          const slide = seg(t, 8.0, 8.7, "expo.out");
+          const dive = seg(t, 9.62, 10.0, "expo.in");
+          return {
+            // a flat C turning in the dark, then its depth grows as it turns into the logo's view
+            depth: mix(0.04, 1, seg(t, 6.0, 7.4, "power2.inOut")),
+            turn: mix(mix(-62, -30, seg(t, 3.9, 6, "sine.inOut")), 0, turnIn),
+            pitch: mix(mix(-36, -22, seg(t, 3.9, 6, "sine.inOut")), 0, turnIn),
+            perspective: mix(1, 0, seg(t, 6.4, 7.9, "power2.inOut")),
+            scale: mix(mix(mix(0.5, 0.56, seg(t, 3.9, 6, "sine.out")), 0.4, seg(t, 6, 7.45, "power2.inOut")), 0.26, slide) * mix(1, 34, dive),
+            // the cube falls into the opening and lands on the drop
+            cubeDrop: t < 7.4 ? 9 : mix(2.4, 0, land),
+            cubeSpin: mix(540, 0, land),
+            x: mix(0, -1.115, slide) * (1 - dive),
+            focus: dive > 0 ? Math.min(1, dive * 1.6) : 0,
+            shake,
+            // a light band crosses the flat C, and again the finished mark on the drop
+            sheen: 1,
+            sweep: t < 7 ? mix(3, -3, seg(t, 4.3, 5.7, "power2.inOut")) : mix(3, -3, seg(t, 8.05, 8.9, "power2.inOut")),
+            opacity: seg(t, 3.98, 4.2, "power2.out"),
+          };
+        }
+        // the end: the mark turns in, the cube lands on the beat, the lockup opens
+        const turn = seg(t, 24.45, 25.0, "expo.out");
+        const land = seg(t, 24.62, 25.0, "power2.in");
+        const after = t - 25;
+        const shake = after > 0 ? Math.exp(-after * 9) * Math.sin(after * 70) * 0.7 : 0;
+        const slide = seg(t, 25.0, 25.75, "expo.out");
+        return {
+          depth: 1,
+          turn: mix(-160, 0, turn),
+          pitch: mix(18, 0, turn),
+          perspective: mix(1, 0, seg(t, 24.45, 25.0, "power2.inOut")),
+          scale: mix(mix(0.24, 0.4, seg(t, 24.45, 25.0, "expo.out")), 0.26, slide) * mix(1, 1.03, seg(t, 25.5, 30, "sine.inOut")),
+          cubeDrop: t < 24.62 ? 9 : mix(2, 0, land),
+          cubeSpin: mix(360, 0, land),
+          x: mix(0, -1.115, slide),
+          y: mix(0, 0.111, slide),
+          shake,
+          sheen: t > 25 ? 1 : 0,
+          sweep: mix(3, -3, seg(t, 25.05, 25.9, "power2.inOut")),
+        };
+      }
+
+      const markOn = (t) => (t >= 3.9 && t < 10.05) || t >= 24.45;
+      const knifeOn = (t) => t < 4.08 || (t >= 21.95 && t < 24.5);
+
+      const knifeCanvas = document.getElementById("k3d");
+      function renderAt(t) {
+        // the knife canvas keeps its last drawing when it is not drawn: hide it outside its two shots
+        knifeCanvas.style.visibility = knifeOn(t) ? "visible" : "hidden";
+        if (knifeOn(t)) knife.render(knifeAt(t));
+        if (markOn(t)) mark.render(markAt(t));
+        else mark.render({ opacity: 0 });
+      }
+
+      window.__hf = window.__hf || {};
+      window.__hf.buildReady = window.__hf.buildReady || {};
+      window.__hf.buildReady["scene3d"] = Promise.all([knife.ready(), mark.ready()]).then(() => renderAt(0));
+      window.addEventListener("hf-seek", (e) => renderAt(e.detail.time));
+    </script>
+  </body>
+</html>

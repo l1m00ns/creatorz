@@ -1,0 +1,21 @@
+<template>
+  <style>
+    @font-face { font-family: "Geist"; src: url("assets/fonts/geist-latin-700-normal.woff2") format("woff2"); font-weight: 700; }
+    #root { position: absolute; inset: 0; overflow: hidden; }
+    #op-title { position: absolute; left: 120px; top: 800px; font-family: "Geist", sans-serif; font-weight: 700; font-size: 144px; line-height: 1; letter-spacing: -0.05em; color: #fafafa; white-space: nowrap; }
+    #op-title .w { display: inline-block; overflow: hidden; padding: 0.08em 0.03em 0.16em; margin: -0.08em -0.03em -0.16em; vertical-align: bottom; }
+    #op-title .w i { display: inline-block; font-style: normal; }
+  </style>
+  <div id="root" data-composition-id="open" data-width="1920" data-height="1080">
+    <h1 id="op-title"><span class="w" data-layout-allow-overflow><i id="op-w1">We</i></span> <span class="w" data-layout-allow-overflow><i id="op-w2">present</i></span></h1>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    // one word on each of the music's two hits; out before the whip
+    tl.fromTo("#op-w1", { yPercent: 115 }, { yPercent: 0, duration: 0.6, ease: "expo.out" }, 1.25);
+    tl.fromTo("#op-w2", { yPercent: 115 }, { yPercent: 0, duration: 0.6, ease: "expo.out" }, 1.75);
+    tl.to("#op-w1", { yPercent: -115, duration: 0.3, ease: "power3.in" }, 3.2);
+    tl.to("#op-w2", { yPercent: -115, duration: 0.3, ease: "power3.in" }, 3.26);
+    window.__timelines["open"] = tl;
+  </script>
+</template>

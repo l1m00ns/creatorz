@@ -1,0 +1,37 @@
+<template>
+  <style>
+    @font-face { font-family: "Geist"; src: url("assets/fonts/geist-latin-500-normal.woff2") format("woff2"); font-weight: 500; }
+    @font-face { font-family: "Geist"; src: url("assets/fonts/geist-latin-700-normal.woff2") format("woff2"); font-weight: 700; }
+    #root { position: absolute; inset: 0; overflow: hidden; }
+    #ag-label { position: absolute; left: 124px; top: 360px; font-family: "Geist", sans-serif; font-weight: 500; font-size: 44px; line-height: 1; letter-spacing: -0.015em; color: #a1a1aa; }
+    .ag-slot { position: absolute; left: 120px; top: 430px; height: 200px; width: 1300px; overflow: hidden; }
+    .ag-word { position: absolute; left: 0; top: 0; font-family: "Geist", sans-serif; font-weight: 700; font-size: 156px; line-height: 1.15; letter-spacing: -0.05em; color: #fafafa; white-space: nowrap; }
+    .ag-word .accent { color: #e2502a; }
+    #ag-free { position: absolute; left: 126px; top: 650px; font-family: "Geist", sans-serif; font-weight: 500; font-size: 48px; line-height: 1; letter-spacing: -0.02em; color: #a1a1aa; }
+  </style>
+  <div id="root" data-composition-id="agents" data-width="1920" data-height="1080">
+    <p id="ag-label">Runs with</p>
+    <!-- the names take turns in one slot: only one is ever in view -->
+    <div class="ag-slot" data-layout-allow-overlap>
+      <div class="ag-word" id="ag-1">Claude Code</div>
+      <div class="ag-word" id="ag-2">Codex</div>
+      <div class="ag-word" id="ag-3"><span class="accent" id="ag-num">330</span> AI providers</div>
+    </div>
+    <p id="ag-free">57 of them free</p>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    tl.fromTo("#ag-label", { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 0.4, ease: "expo.out" }, 0.05);
+    // a new name on each beat: the last one slides up and out as the next slides up in
+    const names = ["#ag-1", "#ag-2", "#ag-3"];
+    names.forEach((id, i) => {
+      tl.fromTo(id, { yPercent: 105 }, { yPercent: 0, duration: 0.42, ease: "expo.out" }, 0.05 + i * 0.5);
+      if (i < names.length - 1) tl.to(id, { yPercent: -105, duration: 0.3, ease: "power3.in" }, 0.05 + (i + 1) * 0.5 - 0.12);
+    });
+    // the provider count runs up as it arrives
+    const count = { v: 0 };
+    tl.fromTo(count, { v: 0 }, { v: 330, duration: 0.45, ease: "power2.out", onUpdate: () => { document.getElementById("ag-num").textContent = Math.round(count.v); } }, 1.05);
+    tl.fromTo("#ag-free", { opacity: 0, y: 18 }, { opacity: 1, y: 0, duration: 0.45, ease: "expo.out" }, 1.12);
+    window.__timelines["agents"] = tl;
+  </script>
+</template>

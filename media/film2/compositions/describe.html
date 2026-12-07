@@ -1,0 +1,47 @@
+<template>
+  <style>
+    @font-face { font-family: "Geist"; src: url("assets/fonts/geist-latin-500-normal.woff2") format("woff2"); font-weight: 500; }
+    @font-face { font-family: "Geist"; src: url("assets/fonts/geist-latin-700-normal.woff2") format("woff2"); font-weight: 700; }
+    #root { position: absolute; inset: 0; overflow: hidden; background: #0b0b0d; }
+    #de-cam { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; transform-origin: 0 0; }
+    #de-home { position: absolute; left: 0; top: 0; width: 1920px; height: 1080px; }
+    /* the prompt box as it was typed in the app, laid over the same box in the still */
+    #de-type { position: absolute; left: 400px; top: 138.67px; width: 1213.87px; height: 229.33px; }
+    #de-cursor { position: absolute; left: 0; top: 0; width: 52px; height: 76px; transform-origin: 2px 2px; }
+    #de-button { position: absolute; left: 1792px; top: 512px; width: 52px; height: 52px; border-radius: 10px; background: #ffffff; transform-origin: 50% 50%; opacity: 0; }
+    #de-band { position: absolute; inset: 0; background: radial-gradient(ellipse 1400px 620px at 0% 100%, rgba(8, 8, 10, 0.94), rgba(8, 8, 10, 0) 72%); pointer-events: none; }
+    #de-cap { position: absolute; left: 120px; bottom: 112px; font-family: "Geist", sans-serif; font-weight: 700; font-size: 100px; line-height: 1.02; letter-spacing: -0.045em; color: #fafafa; white-space: nowrap; }
+    #de-cap .w { display: inline-block; overflow: hidden; padding: 0.08em 0.03em 0.16em; margin: -0.08em -0.03em -0.16em; vertical-align: bottom; }
+    #de-cap .w i { display: inline-block; font-style: normal; }
+    #de-cap .accent { color: #e2502a; }
+  </style>
+  <div id="root" data-composition-id="describe" data-width="1920" data-height="1080">
+    <div id="de-cam">
+      <img id="de-home" src="assets/img/home.png" alt="" />
+      <video id="de-type" class="clip" data-start="0" data-duration="2.05" data-track-index="0" src="assets/video/type-fast.mp4" muted playsinline></video>
+    </div>
+    <div id="de-band"></div>
+    <h2 id="de-cap"><span class="w" data-layout-allow-overflow><i>Describe</i></span> <span class="w" data-layout-allow-overflow><i class="accent">it.</i></span></h2>
+    <svg id="de-cursor" viewBox="0 0 52 76" aria-hidden="true">
+      <path d="M3 3 L3 61 L17.5 47.5 L28 71 L37.5 66.8 L27.2 43.8 L46 43.8 Z" fill="#0B0B0D" stroke="#FFFFFF" stroke-width="3.2" stroke-linejoin="round" />
+    </svg>
+    <div id="de-button"></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    // already close on the prompt box, drifting in while the brief types
+    tl.fromTo("#de-cam", { x: -470, y: 52, scale: 1.46 }, { x: -544.5, y: 40.5, scale: 1.5, duration: 1.5, ease: "sine.out" }, 0);
+    gsap.utils.toArray("#de-cap .w i").forEach((el, i) => {
+      tl.fromTo(el, { yPercent: 115 }, { yPercent: 0, duration: 0.55, ease: "expo.out" }, 0.12 + i * 0.045);
+    });
+    // the cursor lands on Send, which the camera put at (1818, 538), and clicks on the beat
+    tl.fromTo("#de-cursor", { x: 1600, y: 1160 }, { x: 1816, y: 536, duration: 0.36, ease: "power3.out" }, 1.1);
+    tl.to("#de-cursor", { scale: 0.86, duration: 0.05, ease: "power2.in" }, 1.45);
+    tl.to("#de-cursor", { scale: 1, duration: 0.06, ease: "power2.out" }, 1.5);
+    tl.to("#de-cursor", { opacity: 0, duration: 0.05 }, 1.55);
+    // through the button: its white becomes the next shot
+    tl.fromTo("#de-button", { opacity: 0 }, { opacity: 1, duration: 0.01 }, 1.52);
+    tl.to("#de-button", { scale: 76, borderRadius: "2px", duration: 0.4, ease: "power3.in" }, 1.53);
+    window.__timelines["describe"] = tl;
+  </script>
+</template>

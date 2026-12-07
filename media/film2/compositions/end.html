@@ -1,0 +1,37 @@
+<template>
+  <style>
+    @font-face { font-family: "Geist"; src: url("assets/fonts/geist-latin-500-normal.woff2") format("woff2"); font-weight: 500; }
+    @font-face { font-family: "Geist"; src: url("assets/fonts/geist-latin-700-normal.woff2") format("woff2"); font-weight: 700; }
+    @font-face { font-family: "Geist"; src: url("assets/fonts/geist-latin-600-normal.woff2") format("woff2"); font-weight: 600; }
+    #root { position: absolute; inset: 0; overflow: hidden; background: #f3efec; }
+    #en-row { position: absolute; left: 512px; top: 356px; display: flex; align-items: flex-start; }
+    #en-word { font-family: "Geist", sans-serif; font-weight: 600; font-size: 248px; line-height: 1; letter-spacing: -0.022em; color: #0b0b0d; white-space: nowrap; }
+    #en-beta { margin: 40px 0 0 24px; padding: 13px 20px 12px; border-radius: 999px; background: #e2502a; color: #0b0b0d; font-family: "Geist", sans-serif; font-weight: 700; font-size: 36px; line-height: 1; letter-spacing: 0.08em; }
+    .en-line { position: absolute; left: 520px; font-family: "Geist", sans-serif; font-weight: 500; font-size: 52px; line-height: 1.2; letter-spacing: -0.02em; white-space: nowrap; }
+    #en-tag { top: 650px; color: #3f3f46; }
+    #en-note { top: 728px; color: #71717a; font-size: 40px; }
+    .en-line .w { display: inline-block; overflow: hidden; padding: 0.08em 0.02em 0.14em; margin: -0.08em -0.02em -0.14em; vertical-align: bottom; }
+    .en-line .w i { display: inline-block; font-style: normal; }
+  </style>
+  <div id="root" data-composition-id="end" data-width="1920" data-height="1080">
+    <div id="en-row" data-layout-allow-overlap>
+      <div id="en-word">Creatorz</div>
+      <div id="en-beta">BETA</div>
+    </div>
+    <p class="en-line" id="en-tag"><span class="w" data-layout-allow-overflow><i>Game</i></span> <span class="w" data-layout-allow-overflow><i>assets</i></span> <span class="w" data-layout-allow-overflow><i>made</i></span> <span class="w" data-layout-allow-overflow><i>with</i></span> <span class="w" data-layout-allow-overflow><i>AI,</i></span> <span class="w" data-layout-allow-overflow><i>on</i></span> <span class="w" data-layout-allow-overflow><i>your</i></span> <span class="w" data-layout-allow-overflow><i>computer.</i></span></p>
+    <p class="en-line" id="en-note"><span class="w" data-layout-allow-overflow><i>Now</i></span> <span class="w" data-layout-allow-overflow><i>in</i></span> <span class="w" data-layout-allow-overflow><i>beta.</i></span> <span class="w" data-layout-allow-overflow><i>No</i></span> <span class="w" data-layout-allow-overflow><i>account</i></span> <span class="w" data-layout-allow-overflow><i>needed.</i></span></p>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    // local time = film time - 24.45; the cube lands at 0.55
+    tl.fromTo("#en-word", { clipPath: "inset(-10% 100% -20% 0%)", x: -90 }, { clipPath: "inset(-10% 0% -20% 0%)", x: 0, duration: 0.75, ease: "expo.out" }, 0.68);
+    tl.fromTo("#en-beta", { scale: 0, rotation: -12 }, { scale: 1, rotation: 0, duration: 0.45, ease: "back.out(2.2)" }, 1.05);
+    gsap.utils.toArray("#en-tag .w i").forEach((el, i) => {
+      tl.fromTo(el, { yPercent: 115 }, { yPercent: 0, duration: 0.55, ease: "expo.out" }, 1.4 + i * 0.035);
+    });
+    gsap.utils.toArray("#en-note .w i").forEach((el, i) => {
+      tl.fromTo(el, { yPercent: 115 }, { yPercent: 0, duration: 0.55, ease: "expo.out" }, 2.05 + i * 0.035);
+    });
+    window.__timelines["end"] = tl;
+  </script>
+</template>

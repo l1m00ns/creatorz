@@ -1,0 +1,27 @@
+# Normalize line endings on commit
+* text=auto
+
+# Binary assets
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.icns binary
+*.mp3 binary
+*.wav binary
+*.mp4 binary
+*.glb binary
+*.fbx binary
+*.obj binary
+*.stl binary
+*.ply binary
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary
+*.msi binary
+*.exe binary
+*.zip binary
+*.rar binary

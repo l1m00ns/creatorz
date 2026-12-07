@@ -1,0 +1,124 @@
+<template>
+  <style>
+    @font-face {
+      font-family: "Geist";
+      src: url("assets/fonts/geist-latin-600-normal.woff2") format("woff2");
+      font-weight: 600;
+    }
+    @font-face {
+      font-family: "Geist";
+      src: url("assets/fonts/geist-latin-500-normal.woff2") format("woff2");
+      font-weight: 500;
+    }
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+    }
+    #b-in {
+      position: absolute;
+      inset: 0;
+      background: #0b0b0d;
+      transform-origin: 50% 50%;
+    }
+    #b-model {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 1920px;
+      height: 1080px;
+    }
+    #b-dim {
+      position: absolute;
+      inset: 0;
+      background: #060607;
+    }
+    #b-band {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(ellipse 1250px 560px at 0% 100%, rgba(8, 8, 10, 0.94), rgba(8, 8, 10, 0) 72%);
+    }
+    /* the agent's steps, lifted out of the panel at 1.8x: each row its own band of the same capture */
+    #b-panel {
+      position: absolute;
+      left: 950px;
+      top: 81.7px;
+      width: 860px;
+      height: 916.7px;
+      border-radius: 22px;
+      background: #131315;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08), 0 30px 90px rgba(0, 0, 0, 0.6);
+      overflow: hidden;
+    }
+    .b-row {
+      position: absolute;
+      left: 0;
+      width: 860px;
+      background-image: url("assets/img/steps-knife.png");
+      background-size: 860px 916.7px;
+      background-repeat: no-repeat;
+    }
+    #b-cap {
+      position: absolute;
+      left: 120px;
+      bottom: 150px;
+      font-family: "Geist", sans-serif;
+      font-weight: 600;
+      font-size: 84px;
+      line-height: 1;
+      letter-spacing: -0.035em;
+      color: #fafafa;
+      white-space: nowrap;
+    }
+    #b-cap span {
+      display: inline-block;
+    }
+    #b-sub {
+      position: absolute;
+      left: 122px;
+      bottom: 92px;
+      font-family: "Geist", sans-serif;
+      font-weight: 500;
+      font-size: 36px;
+      letter-spacing: -0.015em;
+      color: #b4b4bb;
+      white-space: nowrap;
+    }
+    .accent {
+      color: #ff7a4d;
+    }
+  </style>
+  <div id="root" data-composition-id="build" data-width="1920" data-height="1080">
+    <div id="b-in">
+      <img id="b-model" src="assets/img/model.png" alt="" />
+      <div id="b-dim"></div>
+      <div id="b-band"></div>
+      <div id="b-panel">
+        <div class="b-row" id="b-r1" style="top: 0px; height: 99.2px; background-position: 0 0px"></div>
+        <div class="b-row" id="b-r2" style="top: 99.2px; height: 434.7px; background-position: 0 -99.2px"></div>
+        <div class="b-row" id="b-r3" style="top: 533.9px; height: 61.5px; background-position: 0 -533.9px"></div>
+        <div class="b-row" id="b-r4" style="top: 595.4px; height: 103.9px; background-position: 0 -595.4px"></div>
+        <div class="b-row" id="b-r5" style="top: 699.3px; height: 108.7px; background-position: 0 -699.3px"></div>
+        <div class="b-row" id="b-r6" style="top: 808px; height: 108.7px; background-position: 0 -808px"></div>
+      </div>
+      <h2 id="b-cap"><span id="b-w1">An</span> <span id="b-w2" class="accent">agent</span> <span id="b-w3">builds</span> <span id="b-w4">it</span></h2>
+      <p id="b-sub">Codex made this knife in Creatorz</p>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    // out of the button's white: the playground settles in
+    tl.fromTo("#b-in", { opacity: 0, scale: 1.06 }, { opacity: 1, scale: 1, duration: 0.3, ease: "power2.out" }, 0.12);
+    tl.fromTo("#b-dim", { opacity: 0 }, { opacity: 0.62, duration: 0.5, ease: "power2.inOut" }, 1.2);
+    // the panel lifts out of its place in the app (485 px wide there) to 1.8x
+    tl.fromTo("#b-panel", { x: 479.3, y: 62.3, scale: 0.5643, transformOrigin: "0 0", opacity: 0 }, { x: 0, y: 0, scale: 1, opacity: 1, duration: 0.6, ease: "power2.inOut" }, 1.2);
+    ["#b-r1", "#b-r2", "#b-r3", "#b-r4", "#b-r5", "#b-r6"].forEach((id, i) => {
+      tl.fromTo(id, { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.24, ease: "expo.out" }, 1.82 + i * 0.24);
+    });
+    ["#b-w1", "#b-w2", "#b-w3", "#b-w4"].forEach((id, i) => {
+      tl.fromTo(id, { opacity: 0, filter: "blur(10px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.16, ease: "power2.out" }, 0.55 + i * 0.08);
+    });
+    tl.fromTo("#b-sub", { opacity: 0 }, { opacity: 1, duration: 0.25, ease: "power2.out" }, 1.0);
+    window.__timelines["build"] = tl;
+  </script>
+</template>

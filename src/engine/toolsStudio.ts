@@ -1,0 +1,257 @@
+import type { Schema, ToolDef } from "./tools";
+import { assetEmpty } from "../core/project";
+import { ipc, isTauri } from "../lib/ipc";
+import { useStudioLink } from "../store/studioLink";
+import { sendAsset, sendEffect, sendSound, studioRpc } from "./studioSend";
+import { findEffect } from "./toolsVisualz";
+import { findSound } from "./toolsSoundz";
+import { arr, bool, en, int, num, obj, str } from "./toolkit";
+
+const VALUE: Schema = { description: "JSON value. Plain forms work: [x, y, z] for Vector3, \"#ff0000\" for Color3, \"Neon\" for an Enum, a path for an Instance." };
+const PROPS: Schema = { type: "object", description: "Property name to value", additionalProperties: VALUE };
+const ATTRS: Schema = { type: "object", description: "Attribute name to value", additionalProperties: VALUE };
+
+const PATH = "Dot path such as Workspace.Model.Part. Use [\"a.b\"] for a name with a dot and Name#2 for the second sibling of that name.";
+
+async function needConnection() {
+  await useStudioLink.getState().refresh();
+  if (!useStudioLink.getState().status.connected) throw new Error("Roblox Studio is not connected. Ask the user to connect it from Roblox in the Creatorz sidebar: Plugins tab in Studio, then Creatorz, then the code.");
+}
+
+const pretty = (v: unknown) => (typeof v === "string" ? v : JSON.stringify(v, null, 1));
+
+/** One tool that forwards to one plugin method. */
+function rpcTool(name: string, title: string, description: string, method: string, schema: Schema, opts: { timeout?: number; summarize?: (a: any) => string } = {}): ToolDef {
+  return {
+    name,
+    title,
+    category: "studio",
+    mutates: false,
+    description,
+    schema,
+    run: async (a) => {
+      await needConnection();
+      return pretty(await studioRpc(method, a ?? {}, opts.timeout));
+    },
+    summarize: opts.summarize,
+  };
+}
+
+const ITEM: Schema = {
+  type: "object",
+  description: "Instance to create",
+  properties: {
+    parent: str("Parent path (default Workspace). Top-level items only."),
+    class: str("ClassName"),
+    name: str("Name"),
+    properties: PROPS,
+    attributes: ATTRS,
+    tags: arr(str("Tag"), "CollectionService tags"),
+    source: str("Source, for scripts"),
+    children: { type: "array", description: "Nested items, same shape", items: { type: "object" } },
+  },
+  required: ["class"],
+};
+
+export const STUDIO_TOOLS: ToolDef[] = [
+  rpcTool("studio_info", "Studio status", "State of the connected Studio: place, edit or test mode, selection, camera. Call it first.", "info", obj({})),
+  rpcTool(
+    "studio_explore",
+    "Explore place",
+    "The instance tree, as path, class and child count. Without a path, every main service. Raise depth carefully: a place can hold many thousands of instances.",
+    "explore",
+    obj({ path: str(PATH), depth: int("Levels to open (default 1)", { minimum: 0, maximum: 12 }), class: str("Keep only this class, and containers"), max: int("Node limit (default 400)", { maximum: 3000 }) }),
+    { summarize: (a) => a.path ?? "place" },
+  ),
+  rpcTool(
+    "studio_search",
+    "Search place",
+    "Find instances by name (part of it, any case), class (IsA), tag or attribute.",
+    "search",
+    obj({ name: str("Part of the name"), class: str("ClassName, with inheritance"), tag: str("CollectionService tag"), attribute: str("Has this attribute"), root: str(PATH), max: int("Limit (default 100)") }),
+    { summarize: (a) => a.name ?? a.class ?? a.tag ?? "" },
+  ),
+  rpcTool(
+    "studio_grep",
+    "Search scripts",
+    "Find text in every script of the place. Returns paths, line numbers and the matching lines. Use it before changing code, to find what depends on what.",
+    "grep",
+    obj({ pattern: str("Text, or a Lua pattern with regex: true"), regex: bool("Treat pattern as a Lua pattern"), ignore_case: bool("Ignore case (default true, plain text only)"), root: str(PATH), max: int("Limit (default 80)") }, ["pattern"]),
+    { summarize: (a) => a.pattern },
+  ),
+  rpcTool(
+    "studio_inspect",
+    "Inspect instance",
+    "Properties, attributes, tags and children of one instance. Without `properties`, every readable property.",
+    "inspect",
+    obj({ path: str(PATH), properties: arr(str("Name"), "Only these") }, ["path"]),
+    { summarize: (a) => a.path },
+  ),
+  rpcTool(
+    "studio_set",
+    "Change instances",
+    "Change properties, attributes, tags, name or parent of existing instances. One undo in Studio takes the whole call back. Problems on single properties are listed, the rest still applies.",
+    "set",
+    obj(
+      {
+        edits: arr(
+          obj({ path: str(PATH), properties: PROPS, attributes: ATTRS, add_tags: arr(str("Tag"), "Tags to add"), remove_tags: arr(str("Tag"), "Tags to remove"), name: str("New name"), parent: str("New parent path") }, ["path"]),
+          "Edits",
+        ),
+      },
+      ["edits"],
+    ),
+    { summarize: (a) => `${a.edits?.length ?? 0} edit(s)` },
+  ),
+  rpcTool("studio_create", "Create instances", "Create instances with their properties and children, for example a folder of RemoteEvents or a whole GUI tree.", "create", obj({ items: arr(ITEM, "Instances") }, ["items"]), { summarize: (a) => a.items?.map((i: { name?: string; class: string }) => i.name ?? i.class).join(", ") }),
+  rpcTool("studio_delete", "Delete instances", "Delete instances. One undo in Studio brings them back.", "delete", obj({ paths: arr(str(PATH), "Paths") }, ["paths"]), { summarize: (a) => a.paths?.join(", ") }),
+  rpcTool("studio_clone", "Clone instance", "Clone an instance, optionally elsewhere or several times.", "clone", obj({ path: str(PATH), parent: str("Parent of the copies"), count: int("Copies (default 1)"), name: str("Name of the copies") }, ["path"]), { summarize: (a) => a.path }),
+  rpcTool(
+    "studio_read_script",
+    "Read script",
+    "Read a script as the editor shows it, whole or a range of lines.",
+    "script_read",
+    obj({ path: str(PATH), from: int("First line"), to: int("Last line") }, ["path"]),
+    { summarize: (a) => a.path },
+  ),
+  rpcTool(
+    "studio_write_script",
+    "Write script",
+    "Create a Script, LocalScript or ModuleScript, or change one. Give `source` for the whole file, or `edits` for exact replacements, which keep the rest of the file. A missing script is created at the path. Scripts open in Studio's editor update too.",
+    "script_write",
+    obj(
+      {
+        path: str(PATH),
+        source: str("Whole source"),
+        edits: arr(obj({ find: str("Exact text"), replace: str("Replacement"), all: bool("Every occurrence") }, ["find", "replace"]), "Exact replacements"),
+        class: en(["Script", "LocalScript", "ModuleScript"], "Class when creating (default Script)"),
+        run_context: en(["Legacy", "Server", "Client", "Plugin"], "RunContext when creating a Script"),
+      },
+      ["path"],
+    ),
+    { summarize: (a) => a.path },
+  ),
+  rpcTool(
+    "studio_run_luau",
+    "Run Luau in Studio",
+    "Run Luau in Studio with a plugin's permissions: any service, any instance, `plugin` included. Returns what it printed, returned and raised. The whole run is one undo step. Use it for anything no other tool does, such as bulk changes and measuring the place. This code runs in the editor, not in the game: to test game code use studio_playtest.",
+    "run",
+    obj({ code: str("Luau source. `return` a value to read it back."), timeout: num("Seconds to wait for the result (default 30)"), undoable: bool("Wrap it in one undo step (default true)") }, ["code"]),
+    { timeout: 290_000, summarize: (a) => String(a.code ?? "").split("\n")[0].slice(0, 60) },
+  ),
+  rpcTool(
+    "studio_playtest",
+    "Play test",
+    "Run the game and wait for the end. mode play spawns a character, run is server only. `server_code` and `client_code` run inside the test, as a way to act and to measure: spawn things, fire remotes, read values, print results. The test ends by itself after `duration`. Returns server logs and the result of server_code; every log also lands in studio_output, with its source. Use it after every script you write.",
+    "playtest",
+    obj({ mode: en(["play", "run"], "Default play"), duration: num("Seconds, 1-300 (default 10)"), server_code: str("Luau run on the server once the test starts"), client_code: str("Luau run on the client") }),
+    { timeout: 400_000, summarize: (a) => `${a.mode ?? "play"} ${a.duration ?? 10}s` },
+  ),
+  {
+    name: "studio_output",
+    title: "Studio output",
+    category: "studio",
+    mutates: false,
+    description: "What appeared in Studio's Output window: editor, server and client. Errors of your scripts show up here. Filter with level and since.",
+    schema: obj({ level: en(["all", "warning", "error"], "Minimum level (default all)"), source: en(["edit", "server", "client"], "Only this source"), last: int("Last entries (default 80)", { maximum: 500 }), contains: str("Only messages with this text"), clear: bool("Clear the list afterwards") }),
+    run: async (a) => {
+      await needConnection();
+      const log = useStudioLink.getState();
+      let list = log.logs;
+      if (a.level === "warning") list = list.filter((e) => e.level === "warning" || e.level === "error");
+      else if (a.level === "error") list = list.filter((e) => e.level === "error");
+      if (a.source) list = list.filter((e) => e.source === a.source);
+      if (a.contains) list = list.filter((e) => e.text.includes(a.contains));
+      const shown = list.slice(-(a.last ?? 80));
+      if (a.clear) log.clearLogs();
+      return shown.length ? shown.map((e) => `[${e.source} ${e.level}] ${e.text}`).join("\n") : "Nothing.";
+    },
+  },
+  rpcTool("studio_select", "Studio selection", "Read Studio's selection, or set it to show the user something.", "select", obj({ paths: arr(str(PATH), "New selection") })),
+  rpcTool(
+    "studio_camera",
+    "Studio camera",
+    "Move the editor camera: frame an instance from a side, or set an exact position.",
+    "camera",
+    obj({ focus: str(PATH), view: en(["front", "back", "left", "right", "top", "iso"], "Side to look from"), distance: num("Distance factor (default 1.3)"), position: arr(num("n"), "[x, y, z]"), look_at: arr(num("n"), "[x, y, z]") }),
+    { summarize: (a) => a.focus ?? "" },
+  ),
+  {
+    name: "studio_screenshot",
+    title: "Look at Studio",
+    category: "studio",
+    mutates: false,
+    description: "A picture of the Roblox Studio window, as it is on screen, in edit mode or during a test. Optionally frames an instance first. Use it to check what you built or fixed. The window must not be minimized.",
+    schema: obj({ focus: str(PATH), view: en(["front", "back", "left", "right", "top", "iso"], "Side to look from when focusing"), distance: num("Distance factor") }),
+    run: async (a) => {
+      if (!isTauri) throw new Error("Needs the desktop app.");
+      if (a.focus) {
+        await needConnection();
+        await studioRpc("camera", { focus: a.focus, view: a.view, distance: a.distance });
+        await new Promise((r) => setTimeout(r, 400));
+      }
+      const shot = await ipc.studioCaptureWindow();
+      return { text: `Roblox Studio window, ${shot.width}×${shot.height}.`, images: [{ data: shot.base64, mimeType: "image/png" }] };
+    },
+    summarize: (a) => a.focus ?? "",
+  },
+  rpcTool(
+    "studio_ui_kit",
+    "Install UI kit",
+    "Install or update CreatorzUI in the place (ReplicatedStorage.CreatorzUI by default): themed, animated interface components (Screen, Window, Button, IconButton, Card, Tabs, Currency, Progress, Toggle, Badge, Toast, Modal, Grid, Stack, Scroll, Text, Icon) and 1,462 Lucide icons by name. Build every game interface with it from LocalScripts; read creatorz-roblox-ui first. Updating keeps modules the game added inside it.",
+    "ui_kit",
+    obj({ parent: str("Where to put it (default ReplicatedStorage)") }),
+    { summarize: (a) => a.parent ?? "ReplicatedStorage" },
+  ),
+  rpcTool("studio_insert_asset", "Insert Roblox asset", "Insert an asset from its id.", "insert_asset", obj({ id: int("Asset id"), parent: str("Parent path (default Workspace)") }, ["id"]), { summarize: (a) => String(a.id) }),
+  rpcTool(
+    "studio_register_animation",
+    "Animation for tests",
+    "Give a KeyframeSequence a temporary animation id and create an Animation for it. It works for tests in this Studio, not in a published game.",
+    "register_animation",
+    obj({ path: str(PATH), parent: str("Parent of the Animation"), name: str("Name of the Animation") }, ["path"]),
+    { summarize: (a) => a.path },
+  ),
+  rpcTool(
+    "studio_publish_animation",
+    "Publish animation",
+    "Open Roblox's upload window for a KeyframeSequence. The user has to confirm it there; only then does a real animation id exist. Ask the user for the id once they have it.",
+    "publish_animation",
+    obj({ path: str(PATH) }, ["path"]),
+    { summarize: (a) => a.path },
+  ),
+  rpcTool("studio_undo", "Undo in Studio", "Undo the last change in Studio.", "undo", obj({})),
+  rpcTool("studio_redo", "Redo in Studio", "Redo in Studio.", "redo", obj({})),
+  {
+    name: "send_to_studio",
+    title: "Send to Roblox Studio",
+    category: "studio",
+    mutates: false,
+    description:
+      "Insert work from this project into Studio. asset = the model with its rig and clips (KeyframeSequences in AnimSaves). effect = a part with ParticleEmitters and a Play module: textures are baked from the effect and uploaded with the user's account, and one-shot layers become flipbook particles. sound = uploaded with the user's Open Cloud key, then inserted as a Sound. Returns where it landed. Then wire it up with studio_write_script.",
+    schema: obj({
+      what: en(["asset", "effect", "sound"], "What to send"),
+      name: str("Effect or sound name (default: the selected one)"),
+      parent: str("Parent path (default: Workspace for an asset and an effect, ReplicatedStorage.Creatorz for a sound)"),
+      position: arr(num("n"), "[x, y, z] in Workspace (default: where the camera looks)"),
+    }, ["what"]),
+    run: async (a, { doc }) => {
+      await needConnection();
+      const p = doc.project;
+      const place = { parent: a.parent, position: a.position };
+      if (a.what === "asset") {
+        if (assetEmpty(p)) throw new Error("The asset is empty.");
+        return sendAsset(p, place);
+      }
+      if (a.what === "effect") {
+        const def = a.name ? findEffect(doc, a.name) : p.effects?.find((e) => e.id === doc.fx.effectId) ?? p.effects?.[0];
+        if (!def) throw new Error("This project has no effects.");
+        return sendEffect(p, def, place);
+      }
+      const def = a.name ? findSound(doc, a.name) : p.sounds?.find((s) => s.id === doc.fx.soundId) ?? p.sounds?.[0];
+      if (!def) throw new Error("This project has no sounds.");
+      return sendSound(def, place);
+    },
+    summarize: (a) => a.name ?? a.what,
+  },
+];

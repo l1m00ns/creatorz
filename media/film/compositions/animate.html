@@ -1,0 +1,72 @@
+<template>
+  <style>
+    @font-face {
+      font-family: "Geist";
+      src: url("assets/fonts/geist-latin-600-normal.woff2") format("woff2");
+      font-weight: 600;
+    }
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+    }
+    #a-iris {
+      position: absolute;
+      inset: 0;
+      background: #0b0b0d;
+    }
+    #a-video {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 1920px;
+      height: 1080px;
+      object-fit: cover;
+    }
+    #a-band {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(ellipse 1300px 560px at 0% 100%, rgba(8, 8, 10, 0.94), rgba(8, 8, 10, 0) 72%);
+    }
+    #a-cap {
+      position: absolute;
+      left: 120px;
+      bottom: 104px;
+      font-family: "Geist", sans-serif;
+      font-weight: 600;
+      font-size: 84px;
+      line-height: 1;
+      letter-spacing: -0.035em;
+      color: #fafafa;
+      white-space: nowrap;
+    }
+    #a-cap span {
+      display: inline-block;
+    }
+    #a-dip {
+      position: absolute;
+      inset: 0;
+      background: #000;
+    }
+  </style>
+  <div id="root" data-composition-id="animate" data-width="1920" data-height="1080">
+    <div id="a-iris">
+      <!-- Animatorz: the knife's skeleton (Ring, Handle, Blade) through the spin of its inspection -->
+      <video id="a-video" class="clip" data-start="0" data-duration="3" data-track-index="0" src="assets/video/animatorz.mp4" muted playsinline></video>
+      <div id="a-band"></div>
+      <h2 id="a-cap"><span id="a-w1">Then</span> <span id="a-w2">rigs</span> <span id="a-w3">and</span> <span id="a-w4">animates</span> <span id="a-w5">it</span></h2>
+    </div>
+    <div id="a-dip"></div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    // the iris opens from the knife
+    tl.fromTo("#a-iris", { clipPath: "circle(0px at 1170px 420px)" }, { clipPath: "circle(2300px at 1170px 420px)", duration: 0.28, ease: "power2.in" }, 0);
+    ["#a-w1", "#a-w2", "#a-w3", "#a-w4", "#a-w5"].forEach((id, i) => {
+      tl.fromTo(id, { opacity: 0, filter: "blur(10px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.16, ease: "power2.out" }, 0.35 + i * 0.08);
+    });
+    // a short dip before the hard cut, so the cut reads as meant
+    tl.fromTo("#a-dip", { opacity: 0 }, { opacity: 0.4, duration: 0.01 }, 2.92);
+    window.__timelines["animate"] = tl;
+  </script>
+</template>

@@ -1,0 +1,89 @@
+<template>
+  <style>
+    @font-face {
+      font-family: "Geist";
+      src: url("assets/fonts/geist-latin-600-normal.woff2") format("woff2");
+      font-weight: 600;
+    }
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+    }
+    #r-ground {
+      position: absolute;
+      inset: 0;
+      background: #f3efec;
+    }
+    /* the agent's real steps in Roblox Studio, from the "Add a Robux Shop" run with Claude Code */
+    #r-plate {
+      position: absolute;
+      left: 1050px;
+      top: 33px;
+      width: 748px;
+      height: 1014px;
+      border-radius: 24px;
+      background: #0e0e10;
+      box-shadow: 0 40px 120px rgba(20, 12, 8, 0.32), 0 8px 24px rgba(20, 12, 8, 0.18);
+      overflow: hidden;
+    }
+    .r-row {
+      position: absolute;
+      left: 24px;
+      width: 700px;
+      background-image: url("assets/img/steps-roblox.png");
+      background-size: 700px 966.3px;
+      background-repeat: no-repeat;
+    }
+    #r-cap {
+      position: absolute;
+      left: 130px;
+      top: 318px;
+      font-family: "Geist", sans-serif;
+      font-weight: 600;
+      font-size: 104px;
+      line-height: 1.08;
+      letter-spacing: -0.035em;
+      color: #0b0b0d;
+      white-space: nowrap;
+    }
+    #r-cap span {
+      display: inline-block;
+    }
+    .accent {
+      color: #e2502a;
+    }
+  </style>
+  <div id="root" data-composition-id="roblox" data-width="1920" data-height="1080">
+    <div id="r-ground"></div>
+    <div id="r-plate">
+      <div class="r-row" id="r-1" style="top: 24px; height: 123.2px; background-position: 0 0px"></div>
+      <div class="r-row" id="r-2" style="top: 147.2px; height: 78.5px; background-position: 0 -123.2px"></div>
+      <div class="r-row" id="r-3" style="top: 225.7px; height: 90.9px; background-position: 0 -201.7px"></div>
+      <div class="r-row" id="r-4" style="top: 316.6px; height: 114px; background-position: 0 -292.6px"></div>
+      <div class="r-row" id="r-5" style="top: 430.6px; height: 82.4px; background-position: 0 -406.6px"></div>
+      <div class="r-row" id="r-6" style="top: 513px; height: 87px; background-position: 0 -489px"></div>
+      <div class="r-row" id="r-7" style="top: 600px; height: 86.2px; background-position: 0 -576px"></div>
+      <div class="r-row" id="r-8" style="top: 686.2px; height: 84.7px; background-position: 0 -662.2px"></div>
+      <div class="r-row" id="r-9" style="top: 770.9px; height: 107.8px; background-position: 0 -746.9px"></div>
+      <div class="r-row" id="r-10" style="top: 878.7px; height: 111.6px; background-position: 0 -854.7px"></div>
+    </div>
+    <h2 id="r-cap"><span id="r-w1">And</span> <span id="r-w2">it</span> <span id="r-w3">works</span><br /><span id="r-w4">inside</span><br /><span id="r-w5" class="accent">Roblox</span> <span id="r-w6" class="accent">Studio</span></h2>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    // back to the brand ground: it floods up over the sound scope
+    tl.fromTo("#r-ground", { clipPath: "inset(100% 0% 0% 0%)" }, { clipPath: "inset(0% 0% 0% 0%)", duration: 0.4, ease: "power2.inOut" }, 0);
+    tl.fromTo("#r-plate", { x: 320, opacity: 0 }, { x: 0, opacity: 1, duration: 0.6, ease: "expo.out" }, 0.2);
+    for (let i = 1; i <= 10; i++) {
+      tl.fromTo(`#r-${i}`, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.24, ease: "expo.out" }, 0.7 + (i - 1) * 0.27);
+    }
+    ["#r-w1", "#r-w2", "#r-w3", "#r-w4", "#r-w5", "#r-w6"].forEach((id, i) => {
+      tl.fromTo(id, { opacity: 0, filter: "blur(10px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.16, ease: "power2.out" }, 0.5 + i * 0.09);
+    });
+    // clear the stage for the end card
+    tl.to("#r-plate", { x: 260, opacity: 0, duration: 0.3, ease: "power3.in" }, 4.55);
+    tl.to(["#r-w1", "#r-w2", "#r-w3", "#r-w4", "#r-w5", "#r-w6"], { opacity: 0, filter: "blur(8px)", duration: 0.2, ease: "power3.in", stagger: 0.03 }, 4.55);
+    window.__timelines["roblox"] = tl;
+  </script>
+</template>

@@ -1,0 +1,346 @@
+import { Channel, invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type { ProjectSummary } from "../core/types";
+
+export const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
+export interface BridgeInfo {
+  port: number;
+  token: string;
+  url: string;
+  exe: string;
+  dataDir: string;
+}
+
+export interface ProviderStatus {
+  id: "claude" | "codex";
+  name: string;
+  installed: boolean;
+  path?: string | null;
+  version?: string | null;
+  authenticated: boolean;
+  authHint: string;
+}
+
+export interface AppPaths {
+  data: string;
+  projects: string;
+  exports: string;
+  workspaces: string;
+}
+
+export interface AgentStartRequest {
+  runId: string;
+  provider: "claude" | "codex";
+  projectId: string;
+  prompt: string;
+  model?: string | null;
+  effort?: string | null;
+  resumeSession?: string | null;
+  instructions: string;
+  executable?: string | null;
+  disabledSkills: string[];
+  blender?: { enabled: boolean; command: string; args: string[] } | null;
+}
+
+export interface AgentEvent {
+  runId: string;
+  stream: "stdout" | "stderr" | "exit" | "error";
+  line?: string;
+  code?: number | null;
+}
+
+export interface StudioStatus {
+  connected: boolean;
+  code: string | null;
+  place: string | null;
+  port: number;
+  lastSeen: number | null;
+  pluginInstalled: boolean;
+  pluginPath: string | null;
+}
+
+export interface StudioResult {
+  id: string;
+  ok: boolean;
+  message: string;
+  data?: unknown;
+}
+
+export interface StudioLogEntry {
+  t: number;
+  level: "output" | "info" | "warning" | "error";
+  text: string;
+  source: "edit" | "server" | "client";
+}
+
+export interface StudioNode {
+  path: string;
+  name: string;
+  class: string;
+}
+
+/** What the plugin reports about the place: containers whose children changed, and the selection. */
+export type StudioChange = { kind: "tree"; all?: boolean; paths: string[] } | { kind: "selection"; items: StudioNode[] };
+
+/** State of the live view, then JPEG frames. */
+export type LiveMessage = { status: "live" | "closed" | "minimized" } | ArrayBuffer;
+
+export interface BridgeRequest {
+  id: string;
+  tab?: string | null;
+  tool: string;
+  args: unknown;
+}
+
+const LS = {
+  get: (k: string) => {
+    try {
+      return localStorage.getItem(k);
+    } catch {
+      return null;
+    }
+  },
+  set: (k: string, v: string) => {
+    try {
+      localStorage.setItem(k, v);
+    } catch {
+      /* quota */
+    }
+  },
+  del: (k: string) => {
+    try {
+      localStorage.removeItem(k);
+    } catch {
+      /* ignore */
+    }
+  },
+};
+
+export async function onStudioEvent(cb: (s: StudioStatus) => void): Promise<UnlistenFn> {
+  if (!isTauri) return () => undefined;
+  return listen<StudioStatus>("studio://status", (e) => cb(e.payload));
+}
+
+export async function onStudioResult(cb: (r: StudioResult) => void): Promise<UnlistenFn> {
+  if (!isTauri) return () => undefined;
+  return listen<StudioResult>("studio://result", (e) => cb(e.payload));
+}
+
+export async function onStudioChange(cb: (events: StudioChange[]) => void): Promise<UnlistenFn> {
+  if (!isTauri) return () => undefined;
+  return listen<StudioChange[]>("studio://change", (e) => {
+    if (Array.isArray(e.payload)) cb(e.payload);
+  });
+}
+
+export async function onStudioLog(cb: (entries: StudioLogEntry[]) => void): Promise<UnlistenFn> {
+  if (!isTauri) return () => undefined;
+  return listen<StudioLogEntry[]>("studio://log", (e) => {
+    if (Array.isArray(e.payload)) cb(e.payload);
+  });
+}
+
+export const ipc = {
+  studioCaptureWindow: () => invoke<{ base64: string; width: number; height: number }>("studio_capture_window"),
+  /** Streams the Studio window until studioLiveStop or another stream starts. */
+  studioLiveStart: (onMessage: (m: LiveMessage) => void, fps = 8, width = 1280) => {
+    const frames = new Channel<LiveMessage>();
+    frames.onmessage = onMessage;
+    return invoke<void>("studio_live_start", { frames, fps, width });
+  },
+  studioLiveStop: () => invoke<void>("studio_live_stop"),
+  studioStatus: () => invoke<StudioStatus>("studio_status"),
+  studioNewCode: () => invoke<StudioStatus>("studio_new_code"),
+  studioDisconnect: () => invoke<StudioStatus>("studio_disconnect"),
+  studioSend: (kind: string, name: string, payload: string) => invoke<string>("studio_send", { kind, name, payload }),
+  studioInstallPlugin: () => invoke<{ path: string; iconFolders: number }>("studio_install_plugin"),
+  robloxUploadAsset: (req: { apiKey: string; assetType: string; displayName: string; description: string; creatorType: string; creatorId: string; fileName: string; mime: string; base64: string }) => invoke<{ assetId: string }>("roblox_upload_asset", { req }),
+  async bridgeInfo(): Promise<BridgeInfo | null> {
+    if (!isTauri) return null;
+    return invoke<BridgeInfo>("bridge_info");
+  },
+  async bridgeRespond(id: string, result: unknown) {
+    if (!isTauri) return;
+    await invoke("bridge_respond", { id, result });
+  },
+  async detectProviders(): Promise<ProviderStatus[]> {
+    if (!isTauri)
+      return [
+        { id: "claude", name: "Claude Code", installed: false, authenticated: false, authHint: "Desktop app required" },
+        { id: "codex", name: "Codex", installed: false, authenticated: false, authHint: "Desktop app required" },
+      ];
+    return invoke<ProviderStatus[]>("detect_providers");
+  },
+  async openLoginTerminal(provider: string, executable?: string | null) {
+    return invoke<void>("open_login_terminal", { provider, executable: executable ?? null });
+  },
+  async installMcp(target: "claude" | "codex", executable?: string | null) {
+    return invoke<string>("install_mcp", { target, executable: executable ?? null });
+  },
+  async agentStart(req: AgentStartRequest) {
+    return invoke<void>("agent_start", { req });
+  },
+  async agentCancel(runId: string) {
+    if (!isTauri) return;
+    return invoke<void>("agent_cancel", { runId });
+  },
+  async loadSettings<T>(): Promise<T | null> {
+    if (!isTauri) {
+      const s = LS.get("creatorz.settings");
+      return s ? (JSON.parse(s) as T) : null;
+    }
+    return invoke<T | null>("settings_load");
+  },
+  async saveSettings(value: unknown) {
+    if (!isTauri) return LS.set("creatorz.settings", JSON.stringify(value));
+    await invoke("settings_save", { value });
+  },
+  async listProjects(): Promise<ProjectSummary[]> {
+    if (!isTauri) {
+      const idx = LS.get("creatorz.projects");
+      return idx ? JSON.parse(idx) : [];
+    }
+    return invoke<ProjectSummary[]>("projects_list");
+  },
+  async loadProject(id: string): Promise<{ data: string; thumbnail?: string | null }> {
+    if (!isTauri) {
+      const data = LS.get(`creatorz.project.${id}`);
+      if (!data) throw new Error("Project not found");
+      return { data, thumbnail: LS.get(`creatorz.thumb.${id}`) };
+    }
+    return invoke("project_load", { id });
+  },
+  async saveProject(id: string, data: string, summary: ProjectSummary) {
+    if (!isTauri) {
+      LS.set(`creatorz.project.${id}`, data);
+      if (summary.thumbnail) LS.set(`creatorz.thumb.${id}`, summary.thumbnail);
+      const list: ProjectSummary[] = JSON.parse(LS.get("creatorz.projects") ?? "[]");
+      const next = [{ ...summary, thumbnail: undefined }, ...list.filter((p) => p.id !== id)];
+      LS.set("creatorz.projects", JSON.stringify(next));
+      return;
+    }
+    await invoke("project_save", { id, data, summary });
+  },
+  async deleteProject(id: string) {
+    if (!isTauri) {
+      LS.del(`creatorz.project.${id}`);
+      LS.del(`creatorz.thumb.${id}`);
+      const list: ProjectSummary[] = JSON.parse(LS.get("creatorz.projects") ?? "[]");
+      LS.set("creatorz.projects", JSON.stringify(list.filter((p) => p.id !== id)));
+      return;
+    }
+    await invoke("project_delete", { id });
+  },
+  async writeFiles(dir: string, files: { name: string; base64: string }[]): Promise<string[]> {
+    return invoke<string[]>("write_files", { dir, files });
+  },
+  async readFileBase64(path: string): Promise<string> {
+    return invoke<string>("read_file_base64", { path });
+  },
+  async appPaths(): Promise<AppPaths | null> {
+    if (!isTauri) return null;
+    return invoke<AppPaths>("app_paths");
+  },
+  async openPath(path: string) {
+    if (!isTauri) return;
+    await invoke("open_path", { path });
+  },
+  async revealPath(path: string) {
+    if (!isTauri) return;
+    await invoke("reveal_path", { path });
+  },
+  async clearWorkspaces() {
+    if (!isTauri) return;
+    await invoke("clear_workspaces");
+  },
+  async localModels(refresh = true, codexExecutable?: string | null): Promise<LocalModels | null> {
+    if (!isTauri) return null;
+    return invoke<LocalModels>("local_models", { refresh, codexExecutable: codexExecutable || null });
+  },
+  async listConversations(): Promise<ConversationMeta[]> {
+    if (!isTauri) return JSON.parse(LS.get("creatorz.conversations") ?? "[]");
+    return invoke<ConversationMeta[]>("conversations_list");
+  },
+  async loadConversation(id: string): Promise<string> {
+    if (!isTauri) {
+      const d = LS.get(`creatorz.conversation.${id}`);
+      if (!d) throw new Error("Conversation not found");
+      return d;
+    }
+    return invoke<string>("conversation_load", { id });
+  },
+  async saveConversation(id: string, data: string, meta: ConversationMeta) {
+    if (!isTauri) {
+      LS.set(`creatorz.conversation.${id}`, data);
+      const list: ConversationMeta[] = JSON.parse(LS.get("creatorz.conversations") ?? "[]");
+      LS.set("creatorz.conversations", JSON.stringify([meta, ...list.filter((c) => c.id !== id)]));
+      return;
+    }
+    await invoke("conversation_save", { id, data, meta });
+  },
+  async deleteConversation(id: string) {
+    if (!isTauri) {
+      LS.del(`creatorz.conversation.${id}`);
+      const list: ConversationMeta[] = JSON.parse(LS.get("creatorz.conversations") ?? "[]");
+      LS.set("creatorz.conversations", JSON.stringify(list.filter((c) => c.id !== id)));
+      return;
+    }
+    await invoke("conversation_delete", { id });
+  },
+};
+
+export interface LocalModel {
+  id: string;
+  label: string;
+  description: string;
+  efforts: string[];
+  default_effort?: string | null;
+  context_window?: number | null;
+  /** Section of the picker the model is listed in */
+  group?: string | null;
+}
+
+export interface LocalModels {
+  claude: LocalModel[];
+  codex: LocalModel[];
+  /** "live" = refreshed through `codex debug models`, "cache" = models_cache.json */
+  codex_source?: "live" | "cache" | "none";
+  codex_fetched_at?: number | null;
+  claude_configured?: string | null;
+}
+
+/** Index entry of a saved chat thread (stored next to its JSON). */
+export interface ConversationMeta {
+  id: string;
+  projectId: string;
+  projectName: string;
+  title: string;
+  preview: string;
+  agent?: string;
+  createdAt: number;
+  updatedAt: number;
+  messages: number;
+  status?: "running" | "done" | "error" | "cancelled" | "idle";
+}
+
+export function onBridgeRequest(fn: (req: BridgeRequest) => void): Promise<UnlistenFn> {
+  if (!isTauri) return Promise.resolve(() => {});
+  return listen<BridgeRequest>("bridge://request", (e) => fn(e.payload));
+}
+
+export function onAgentEvent(fn: (ev: AgentEvent) => void): Promise<UnlistenFn> {
+  if (!isTauri) return Promise.resolve(() => {});
+  return listen<AgentEvent>("agent://event", (e) => fn(e.payload));
+}
+
+/** Download fallback when not running inside Tauri. */
+export function browserDownload(name: string, data: Uint8Array | string, mime = "application/octet-stream") {
+  const blob = typeof data === "string" ? new Blob([data], { type: mime }) : new Blob([data as BlobPart], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}

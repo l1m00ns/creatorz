@@ -1,0 +1,16 @@
+node_modules
+dist
+*.log
+.DS_Store
+src-tauri/target
+src-tauri/gen
+.vite
+
+media/node_modules
+media/film/.hyperframes
+media/film2/.hyperframes
+
+# Media renders and source videos are released as assets, not committed
+media/out/
+*.mp4
+media/.claude/skills/

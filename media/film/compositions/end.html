@@ -1,0 +1,110 @@
+<template>
+  <style>
+    @font-face {
+      font-family: "Geist";
+      src: url("assets/fonts/geist-latin-600-normal.woff2") format("woff2");
+      font-weight: 600;
+    }
+    @font-face {
+      font-family: "Geist";
+      src: url("assets/fonts/geist-latin-500-normal.woff2") format("woff2");
+      font-weight: 500;
+    }
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+    }
+    #end-ground {
+      position: absolute;
+      inset: 0;
+      background: #f3efec;
+    }
+    #end-lockup {
+      position: absolute;
+      left: 0;
+      top: 300px;
+      width: 1920px;
+      height: 340px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 52px;
+    }
+    #end-box {
+      position: relative;
+      width: 212px;
+      height: 340px;
+    }
+    #end-svg {
+      position: absolute;
+      left: -56px;
+      top: 10px;
+      width: 324px;
+      height: 324px;
+      overflow: visible;
+    }
+    #end-word {
+      font-family: "Geist", sans-serif;
+      font-weight: 600;
+      font-size: 176px;
+      line-height: 1;
+      letter-spacing: -0.035em;
+      color: #0b0b0d;
+      white-space: nowrap;
+    }
+    #end-line {
+      position: absolute;
+      left: 0;
+      top: 676px;
+      width: 1920px;
+      text-align: center;
+      font-family: "Geist", sans-serif;
+      font-weight: 500;
+      font-size: 50px;
+      letter-spacing: -0.02em;
+      color: #4a4a50;
+    }
+    #end-line span {
+      display: inline-block;
+    }
+  </style>
+  <div id="root" data-composition-id="end" data-width="1920" data-height="1080">
+    <div id="end-ground"></div>
+    <div id="end-lockup">
+      <div id="end-box">
+        <!-- the C comes back; this time the cube it was made for slides into its opening -->
+        <svg id="end-svg" viewBox="0 0 1024 1024" aria-hidden="true">
+          <g id="end-jaw"><path d="M526.78 750.93L844.55 567.47L622.85 439.47L305.08 622.93Z" fill="#E9693C" /></g>
+          <g id="end-cube">
+            <path d="M659.80 674.13L659.80 541.01L544.52 474.45L544.52 607.57Z" fill="#F3EDEA" />
+            <path d="M659.80 674.13L775.09 607.57L775.09 474.45L659.80 541.01Z" fill="#D2C7C2" />
+            <path d="M659.80 541.01L775.09 474.45L659.80 407.89L544.52 474.45Z" fill="#FFFFFF" />
+          </g>
+          <g id="end-c">
+            <path d="M401.15 960.00L401.15 448.00L179.45 320.00L179.45 832.00Z" fill="#E2502A" />
+            <path d="M401.15 960.00L844.55 704.00L844.55 567.47L526.78 750.93L526.78 512.00L844.55 328.53L844.55 192.00L401.15 448.00Z" fill="#B8391A" />
+            <path d="M401.15 448.00L844.55 192.00L622.85 64.00L179.45 320.00Z" fill="#FF8A57" />
+          </g>
+        </svg>
+      </div>
+      <div id="end-word">Creatorz</div>
+    </div>
+    <p id="end-line"><span id="el-1">No</span> <span id="el-2">account.</span> <span id="el-3">Runs</span> <span id="el-4">on</span> <span id="el-5">your</span> <span id="el-6">computer.</span></p>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    // same colour as the Roblox scene's ground: it takes over once that scene has cleared its stage
+    tl.fromTo("#end-ground", { opacity: 0 }, { opacity: 1, duration: 0.01 }, 0.12);
+    tl.fromTo(["#end-jaw", "#end-c"], { opacity: 0, y: 70, scale: 0.94, transformOrigin: "50% 50%" }, { opacity: 1, y: 0, scale: 1, duration: 0.6, ease: "expo.out" }, 0.12);
+    // the cube travels down the C's own axis into the opening and hits on the impact (25.68 s)
+    tl.fromTo("#end-cube", { x: 207, y: -119.5, opacity: 0 }, { x: 0, y: 0, opacity: 1, duration: 0.33, ease: "power2.in" }, 0.55);
+    tl.to("#end-cube", { x: -7, y: 4, duration: 0.05, ease: "power2.out" }, 0.88);
+    tl.to("#end-cube", { x: 0, y: 0, duration: 0.14, ease: "power2.out" }, 0.93);
+    tl.fromTo("#end-word", { clipPath: "inset(0% 100% 0% 0%)", x: -24 }, { clipPath: "inset(0% 0% 0% 0%)", x: 0, duration: 0.45, ease: "power3.out" }, 1.0);
+    ["#el-1", "#el-2", "#el-3", "#el-4", "#el-5", "#el-6"].forEach((id, i) => {
+      tl.fromTo(id, { opacity: 0, color: "#c9c4c0" }, { opacity: 1, color: "#4a4a50", duration: 0.14, ease: "power2.out" }, 1.55 + i * 0.08);
+    });
+    window.__timelines["end"] = tl;
+  </script>
+</template>

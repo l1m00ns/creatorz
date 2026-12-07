@@ -1,0 +1,53 @@
+<template>
+  <style>
+    @font-face {
+      font-family: "Geist";
+      src: url("assets/fonts/geist-latin-600-normal.woff2") format("woff2");
+      font-weight: 600;
+    }
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      background: #0b0b0d;
+    }
+    #hook-video {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 1920px;
+      height: 1080px;
+      object-fit: cover;
+    }
+    #hook-title {
+      position: absolute;
+      left: 130px;
+      top: 418px;
+      font-family: "Geist", sans-serif;
+      font-weight: 600;
+      font-size: 132px;
+      line-height: 1;
+      letter-spacing: -0.035em;
+      color: #fafafa;
+      white-space: nowrap;
+      text-shadow: 0 6px 40px rgba(0, 0, 0, 0.55);
+    }
+    #hook-title span {
+      display: inline-block;
+    }
+  </style>
+  <div id="root" data-composition-id="hook" data-width="1920" data-height="1080">
+    <!-- the Galaxy Karambit, made by Codex in Creatorz, playing its inspection in the real viewport -->
+    <video id="hook-video" class="clip" data-start="0" data-duration="2.4" data-track-index="0" src="assets/video/hook.mp4" muted playsinline></video>
+    <h1 id="hook-title"><span id="hook-w1">We</span> <span id="hook-w2">present</span></h1>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    // each word blurs in, no travel; the line then holds dead still
+    tl.fromTo("#hook-w1", { opacity: 0, filter: "blur(10px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.16, ease: "power2.out" }, 0.3);
+    tl.fromTo("#hook-w2", { opacity: 0, filter: "blur(10px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.16, ease: "power2.out" }, 0.42);
+    tl.to("#hook-w1", { opacity: 0, filter: "blur(8px)", duration: 0.14, ease: "power3.in" }, 1.92);
+    tl.to("#hook-w2", { opacity: 0, filter: "blur(8px)", duration: 0.14, ease: "power3.in" }, 1.98);
+    window.__timelines["hook"] = tl;
+  </script>
+</template>

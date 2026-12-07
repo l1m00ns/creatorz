@@ -1,0 +1,105 @@
+<template>
+  <style>
+    @font-face {
+      font-family: "Geist";
+      src: url("assets/fonts/geist-latin-600-normal.woff2") format("woff2");
+      font-weight: 600;
+    }
+    #root {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      background: #0b0b0d;
+    }
+    .e-shot {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      background: #0b0b0d;
+    }
+    .e-cam {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 1920px;
+      height: 1080px;
+      transform-origin: 0 0;
+    }
+    .e-cam img,
+    .e-cam video {
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 1920px;
+      height: 1080px;
+    }
+    #e-playhead {
+      position: absolute;
+      left: 0;
+      top: 104.5px;
+      width: 2px;
+      height: 448px;
+      background: #ff6a3d;
+    }
+    #e-band {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(ellipse 1400px 560px at 0% 100%, rgba(8, 8, 10, 0.95), rgba(8, 8, 10, 0) 72%);
+    }
+    #e-cap {
+      position: absolute;
+      left: 120px;
+      bottom: 104px;
+      font-family: "Geist", sans-serif;
+      font-weight: 600;
+      font-size: 84px;
+      line-height: 1;
+      letter-spacing: -0.035em;
+      color: #fafafa;
+      white-space: nowrap;
+    }
+    #e-cap span {
+      display: inline-block;
+    }
+  </style>
+  <div id="root" data-composition-id="effects" data-width="1920" data-height="1080">
+    <!-- a: the Galaxy flourish fires on the blade as the spin lands, its marker on the clip's timeline -->
+    <div class="e-shot" id="e-a">
+      <div class="e-cam" id="e-cam-a">
+        <video id="e-fx" class="clip" data-start="0" data-duration="1.6" data-track-index="0" src="assets/video/fx.mp4" muted playsinline></video>
+      </div>
+    </div>
+    <!-- b: Visualz, the Stars layer of that effect -->
+    <div class="e-shot" id="e-b">
+      <div class="e-cam" id="e-cam-b">
+        <img id="e-visualz" src="assets/img/visualz.png" alt="" />
+      </div>
+    </div>
+    <!-- c: Soundz, the knife's flick: its waveform, level and spectrogram, playing -->
+    <div class="e-shot" id="e-c">
+      <div class="e-cam" id="e-cam-c">
+        <img id="e-soundz" src="assets/img/soundz.png" alt="" />
+        <div id="e-playhead"></div>
+      </div>
+    </div>
+    <div id="e-band"></div>
+    <h2 id="e-cap"><span id="e-w1">Effects</span> <span id="e-w2">and</span> <span id="e-w3">sound,</span> <span id="e-w4">made</span> <span id="e-w5">for</span> <span id="e-w6">it</span></h2>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+    // a: start close on the burst, then pull back to show the clip it sits on
+    tl.fromTo("#e-cam-a", { x: -683, y: -353, scale: 1.45 }, { x: 0, y: 0, scale: 1, duration: 0.55, ease: "power2.inOut" }, 0.75);
+    // b: whip in, framed on the layer inspector
+    tl.fromTo("#e-b", { x: 1920, filter: "blur(20px)" }, { x: 0, filter: "blur(0px)", duration: 0.22, ease: "power3.out" }, 1.38);
+    tl.fromTo("#e-cam-b", { x: 855.5, y: -229, scale: 1.75 }, { x: 855.5, y: -229, scale: 1.75, duration: 0.01 }, 0);
+    // c: whip in, framed on the scope; the playhead runs with the sound (it starts at 2.9 s)
+    tl.fromTo("#e-c", { x: 1920, filter: "blur(20px)" }, { x: 0, filter: "blur(0px)", duration: 0.22, ease: "power3.out" }, 2.7);
+    tl.fromTo("#e-cam-c", { x: -493.4, y: -46.25, scale: 1.25 }, { x: -493.4, y: -46.25, scale: 1.25, duration: 0.01 }, 0);
+    tl.fromTo("#e-playhead", { opacity: 0 }, { opacity: 1, duration: 0.01 }, 2.9);
+    tl.fromTo("#e-playhead", { x: 412.3 }, { x: 1905.6, duration: 1.65, ease: "none" }, 2.9);
+    ["#e-w1", "#e-w2", "#e-w3", "#e-w4", "#e-w5", "#e-w6"].forEach((id, i) => {
+      tl.fromTo(id, { opacity: 0, filter: "blur(10px)" }, { opacity: 1, filter: "blur(0px)", duration: 0.16, ease: "power2.out" }, 0.3 + i * 0.08);
+    });
+    window.__timelines["effects"] = tl;
+  </script>
+</template>
