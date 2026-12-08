@@ -742,7 +742,7 @@ def({
 });
 
 /** Tools that make no sense inside a batch (they wait, read, export or manage history). */
-const BATCH_DENY = new Set(["batch", "ask_user", "undo", "new_scene", "render_views", "export_asset", "checkpoint", "restore_checkpoint", "validate_asset", "preview_animation", "analyze_model", "get_section", "transform_model", "render_sound", "render_effect", "list_sounds", "list_effects", "send_to_studio", "studio_run_luau", "studio_playtest", "studio_screenshot"]);
+const BATCH_DENY = new Set(["batch", "ask_user", "undo", "new_scene", "render_views", "export_asset", "checkpoint", "restore_checkpoint", "validate_asset", "preview_animation", "analyze_model", "get_section", "transform_model", "render_sound", "render_effect", "list_sounds", "list_effects", "send_to_studio", "studio_run_luau", "mapz_build", "studio_playtest", "studio_screenshot"]);
 
 def({
   name: "batch",
@@ -2640,7 +2640,8 @@ def({
     if (!useApp.getState().settings.webSearch.enabled) return { text: "Web research is off. Ask the user to press the globe button in the composer (or Settings → Generation → Web research).", isError: true };
     try {
       const { searchWeb } = await import("./websearch");
-      const res = await searchWeb(String(a.query ?? ""), (a.lang as string) || "en");
+      const cfg = useApp.getState().settings.webSearch;
+      const res = await searchWeb(String(a.query ?? ""), (a.lang as string) || "en", { key: cfg.googleKey, cx: cfg.googleCx });
       const related = res.related.length ? `\n\nRelated:\n${res.related.map((r) => `- ${r.text} (${r.url})`).join("\n")}` : "";
       return { text: `${res.title}\n${res.answer}${res.url ? `\nSource: ${res.url}` : ""}${related}\n\nUse this as reference, not as a design to copy.` };
     } catch (e) {
@@ -2661,7 +2662,7 @@ def({
     {
       query: str("What the image should show, in English for best recall (e.g. 'medieval wooden door iron hinges')"),
       count: int("How many references, 1-8 (default 4)", { minimum: 1, maximum: 8 }),
-      provider: en(["openverse", "wikimedia"], "Preferred image source"),
+      provider: en(["auto", "google", "openverse", "wikimedia"], "Preferred image source"),
       preview: bool("Download the top 2 images so you can actually see them (default true)"),
     },
     ["query"],
@@ -2672,7 +2673,7 @@ def({
     if (!cfg.enabled) return { text: "Web research is off. Ask the user to press the globe button in the composer to enable image references.", isError: true };
     try {
       const { searchImages, loadImagePreviews, formatImageHits } = await import("./websearch");
-      const hits = await searchImages(String(a.query ?? ""), { limit: Number(a.count ?? cfg.maxImages) || 4, provider: (a.provider as "openverse" | "wikimedia") || cfg.provider, attribution: cfg.attribution });
+      const hits = await searchImages(String(a.query ?? ""), { limit: Number(a.count ?? cfg.maxImages) || 4, provider: (a.provider as "auto" | "google" | "openverse" | "wikimedia") || cfg.provider, attribution: cfg.attribution, google: { key: cfg.googleKey, cx: cfg.googleCx } });
       if (!hits.length) return { text: `No reference image found for “${a.query}”. Try a simpler query in English.`, isError: true };
       const images = a.preview === false ? [] : await loadImagePreviews(hits, 2);
       return { text: formatImageHits(hits, cfg.attribution), ...(images.length ? { images } : {}) };

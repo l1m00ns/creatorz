@@ -31,7 +31,7 @@ export function Library() {
   const importFile = async () => {
     try {
       if (isTauri) {
-        const path = await openDialog({ multiple: false, filters: [{ name: "Creatorz project", extensions: ["creatorz", "json"] }] });
+        const path = await openDialog({ multiple: false, filters: [{ name: "Creatorz project", extensions: ["crz", "creatorz", "json"] }] });
         if (!path || Array.isArray(path)) return;
         const b64 = await ipc.readFileBase64(path);
         const json = new TextDecoder().decode(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)));
@@ -39,7 +39,7 @@ export function Library() {
       } else {
         const input = document.createElement("input");
         input.type = "file";
-        input.accept = ".creatorz,.json";
+        input.accept = ".crz,.creatorz,.json";
         input.onchange = async () => {
           const f = input.files?.[0];
           if (f) await importProjectJson(await f.text());

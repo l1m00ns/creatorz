@@ -29,6 +29,7 @@ export function ExportDialog({ doc }: { doc: ProjectDoc }) {
   const [opts, setOpts] = useState<Partial<ExportOptions>>({ center: "bottom", includeAnimations: true, bakeAO: false, mergeParts: false, collisions: false, bakeAnimations: true, fps: 30 });
   const [scaleOverride, setScaleOverride] = useState<string>("");
   const [busy, setBusy] = useState(false);
+  const [videoProgress, setVideoProgress] = useState<string | null>(null);
   const scale = scaleOverride ? Number(scaleOverride) : info.roblox ? doc.project.settings.studsPerVoxel || settings.export.studsPerVoxel : info.defaultScale === 1 ? 1 : settings.export.meshScale;
 
   const partCount = useMemo(() => {
@@ -42,7 +43,8 @@ export function ExportDialog({ doc }: { doc: ProjectDoc }) {
   const run = async (quick: boolean) => {
     setBusy(true);
     try {
-      const files = await buildExportFiles(doc.project, format, { ...opts, scale });
+      setVideoProgress(null);
+      const files = await buildExportFiles(doc.project, format, { ...opts, scale }, (fraction, label) => setVideoProgress(`${label} · ${Math.round(fraction * 100)}%`));
       let written: string[];
       if (!isTauri) written = await writeExport(files, {});
       else if (quick) {
@@ -66,13 +68,17 @@ export function ExportDialog({ doc }: { doc: ProjectDoc }) {
       toast.error("Export failed", { description: String(e instanceof Error ? e.message : e) });
     } finally {
       setBusy(false);
+      setVideoProgress(null);
     }
   };
 
   return (
     <Modal
       open={open}
-      onOpenChange={(v) => set({ exportOpen: v })}
+      onOpenChange={(v) => {
+        if (!v && busy) return;
+        set({ exportOpen: v });
+      }}
       title="Export asset"
       description={`${doc.project.meta.name} · ${doc.project.parts.length} parts · ${doc.project.animations.length} animations`}
       icon={<Download className="size-4" />}
@@ -155,12 +161,12 @@ export function ExportDialog({ doc }: { doc: ProjectDoc }) {
         </div>
         <div className="flex flex-col gap-4 rounded-xl border border-line bg-bg-2/60 p-4">
           <div className="text-[12px] font-semibold text-fg">Options</div>
-          {format !== "png" && format !== "creatorz" && (
+          {format !== "png" && format !== "creatorz" && format !== "webm" && (
             <Field label={info.roblox ? "Studs per voxel" : "Units per voxel"} hint={info.roblox ? "0.25 ≈ 32 voxels tall → 8 studs" : "glTF uses meters (0.1 = 10 cm per voxel)"}>
               <Input type="number" step={0.05} min={0.01} value={scaleOverride || String(scale)} onChange={(e) => setScaleOverride(e.target.value)} className="font-mono" />
             </Field>
           )}
-          {format !== "png" && format !== "creatorz" && (
+          {format !== "png" && format !== "creatorz" && format !== "webm" && (
             <Field label="Origin">
               <Segmented
                 size="sm"
@@ -174,7 +180,21 @@ export function ExportDialog({ doc }: { doc: ProjectDoc }) {
               />
             </Field>
           )}
-          {info.animations && format !== "creatorz" && (
+          {format === "webm" && (
+            <Field label="Frame rate" hint="The video plays at 1280×720. Every animation is shown for up to 5 seconds.">
+              <Segmented
+                size="sm"
+                value={String(opts.fps ?? 30)}
+                onChange={(v) => setOpts({ ...opts, fps: Number(v) })}
+                options={[
+                  { value: "24", label: "24 fps" },
+                  { value: "30", label: "30 fps" },
+                  { value: "60", label: "60 fps" },
+                ]}
+              />
+            </Field>
+          )}
+          {info.animations && format !== "creatorz" && format !== "webm" && (
             <Field label="Include animations" inline>
               <Switch checked={opts.includeAnimations !== false} onChange={(v) => setOpts({ ...opts, includeAnimations: v })} />
             </Field>
@@ -211,6 +231,12 @@ export function ExportDialog({ doc }: { doc: ProjectDoc }) {
             <Field label="Merge parts" hint="Single mesh (no rig/animations)" inline>
               <Switch checked={!!opts.mergeParts} onChange={(v) => setOpts({ ...opts, mergeParts: v })} />
             </Field>
+          )}
+          {videoProgress && (
+            <div className="rounded-lg border border-accent/30 bg-accent/[0.06] px-3 py-2 text-[11.5px] text-fg-2">
+              Recording {videoProgress}
+              <div className="mt-1 text-[11px] text-fg-4">Keep Creatorz in front; the video is captured in real time.</div>
+            </div>
           )}
           {info.roblox && (
             <div className="rounded-lg border border-line bg-panel px-3 py-2 text-[11.5px] text-fg-3">

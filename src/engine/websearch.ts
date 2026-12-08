@@ -5,8 +5,9 @@ import { logger } from "../lib/logger";
  * Web research for agents: reference images with license and attribution, and short web answers.
  *
  * Off by default (Settings → Generation → Web research, or the globe button in the composer).
- * Images come from Openverse (CC-licensed index, no key) with Wikimedia Commons as a fallback;
- * text comes from DuckDuckGo Instant Answers with a Wikipedia extract behind it.
+ * Images come from Google Programmable Search when the user configured it, then Openverse
+ * (CC-licensed index, no key), then Wikimedia Commons. Text uses Google when configured, then
+ * DuckDuckGo Instant Answers, then a Wikipedia extract.
  */
 
 export interface ImageHit {
@@ -23,10 +24,27 @@ export interface ImageHit {
 
 const UA = { "User-Agent": "Creatorz/1.3 (asset studio; web research)" };
 
-async function getJson<T>(url: string): Promise<T> {
-  const res = await proxyFetch(url, { headers: UA });
-  if (!res.ok) throw new Error(`${res.status} from ${new URL(url).hostname}`);
-  return (await res.json()) as T;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Public image indexes regularly return 502/503/504; retry those and 429 instead of failing the tool. */
+async function getJson<T>(url: string, attempts = 3): Promise<T> {
+  let last = "unknown error";
+  for (let i = 0; i < attempts; i++) {
+    const ctrl = new AbortController();
+    const timeout = setTimeout(() => ctrl.abort(), 9000);
+    try {
+      const res = await proxyFetch(url, { headers: UA, signal: ctrl.signal });
+      if (res.ok) return (await res.json()) as T;
+      last = `${res.status} from ${new URL(url).hostname}`;
+      if (![429, 500, 502, 503, 504].includes(res.status)) break;
+    } catch (e) {
+      last = ctrl.signal.aborted ? `timeout from ${new URL(url).hostname}` : e instanceof Error ? e.message : String(e);
+    } finally {
+      clearTimeout(timeout);
+    }
+    if (i < attempts - 1) await sleep(450 * 2 ** i);
+  }
+  throw new Error(last);
 }
 
 function stripHtml(s: string | undefined): string {
@@ -116,14 +134,67 @@ export async function searchWikimedia(query: string, limit: number, lang = "en")
     .filter((h): h is ImageHit => !!h);
 }
 
+interface GoogleSearch {
+  items?: Array<{
+    title?: string;
+    link?: string;
+    snippet?: string;
+    displayLink?: string;
+    image?: { contextLink?: string; thumbnailLink?: string };
+  }>;
+}
+
+export interface GoogleSearchKeys {
+  key: string;
+  cx: string;
+}
+
+function googleReady(keys?: GoogleSearchKeys | null): keys is GoogleSearchKeys {
+  return !!keys?.key.trim() && !!keys?.cx.trim();
+}
+
+/** Google Programmable Search (Custom Search JSON API). The user brings their key + CX. */
+export async function searchGoogleImages(query: string, limit: number, keys: GoogleSearchKeys): Promise<ImageHit[]> {
+  const url =
+    `https://www.googleapis.com/customsearch/v1?key=${encodeURIComponent(keys.key.trim())}` +
+    `&cx=${encodeURIComponent(keys.cx.trim())}&q=${encodeURIComponent(query)}&searchType=image&num=${Math.min(10, limit)}&safe=active`;
+  const data = await getJson<GoogleSearch>(url, 2);
+  return (data.items ?? [])
+    .filter((x) => x.link)
+    .map((x) => ({
+      title: stripHtml(x.title) || query,
+      imageUrl: x.link!,
+      thumbnail: x.image?.thumbnailLink || x.link!,
+      pageUrl: x.image?.contextLink || x.link!,
+      creator: x.displayLink || "unknown",
+      license: "Google Images · verify rights",
+      source: "Google",
+    }));
+}
+
 /** Search reference images across the configured source, with a fallback so one outage is not fatal. */
-export async function searchImages(query: string, opts: { limit?: number; provider?: "openverse" | "wikimedia"; attribution?: boolean } = {}): Promise<ImageHit[]> {
+export async function searchImages(
+  query: string,
+  opts: { limit?: number; provider?: "auto" | "google" | "openverse" | "wikimedia"; attribution?: boolean; google?: GoogleSearchKeys | null } = {},
+): Promise<ImageHit[]> {
   const limit = opts.limit ?? 6;
-  const order: Array<"openverse" | "wikimedia"> = opts.provider === "wikimedia" ? ["wikimedia", "openverse"] : ["openverse", "wikimedia"];
+  const google = opts.google;
+  const preferred = opts.provider ?? "auto";
+  const order: Array<"google" | "openverse" | "wikimedia"> =
+    preferred === "google" ? ["google", "openverse", "wikimedia"] :
+    preferred === "wikimedia" ? ["wikimedia", "openverse", "google"] :
+    preferred === "openverse" ? ["openverse", "wikimedia", "google"] :
+    googleReady(google) ? ["google", "openverse", "wikimedia"] : ["openverse", "wikimedia", "google"];
   const errors: string[] = [];
   for (const provider of order) {
+    if (provider === "google" && !googleReady(google)) {
+      if (preferred === "google") errors.push("google: add your API key and search engine ID (CX) in Settings → Generation → Web research");
+      continue;
+    }
     try {
-      const hits = provider === "openverse" ? await searchOpenverse(query, limit) : await searchWikimedia(query, limit);
+      const hits = provider === "google"
+        ? await searchGoogleImages(query, limit, google!)
+        : provider === "openverse" ? await searchOpenverse(query, limit) : await searchWikimedia(query, limit);
       if (hits.length) {
         logger.info("web", `${hits.length} images for “${query}” from ${provider}`);
         return hits.slice(0, limit);
@@ -154,7 +225,24 @@ export interface WebAnswer {
   related: { text: string; url: string }[];
 }
 
-export async function searchWeb(query: string, lang = "en"): Promise<WebAnswer> {
+export async function searchWeb(query: string, lang = "en", google?: GoogleSearchKeys | null): Promise<WebAnswer> {
+  if (googleReady(google)) {
+    try {
+      const url = `https://www.googleapis.com/customsearch/v1?key=${encodeURIComponent(google.key.trim())}&cx=${encodeURIComponent(google.cx.trim())}&q=${encodeURIComponent(query)}&num=5&safe=active`;
+      const data = await getJson<GoogleSearch>(url, 2);
+      const items = (data.items ?? []).filter((x) => x.link);
+      if (items.length) {
+        return {
+          title: stripHtml(items[0].title) || query,
+          answer: items.map((x) => `${stripHtml(x.title)}: ${stripHtml(x.snippet)}`).join("\n\n").slice(0, 5000),
+          url: items[0].link!,
+          related: items.slice(1, 6).map((x) => ({ text: stripHtml(x.title), url: x.link! })),
+        };
+      }
+    } catch (e) {
+      logger.debug("web", `Google miss: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
   try {
     const ddg = await getJson<DuckDuckGoResponse>(`https://api.duckduckgo.com/?q=${encodeURIComponent(query)}&format=json&no_html=1&skip_disambig=1`);
     const related = (ddg.RelatedTopics ?? []).flatMap((t) => (t.Topics ? t.Topics : [t])).filter((t) => t.Text && t.FirstURL).slice(0, 6).map((t) => ({ text: t.Text!, url: t.FirstURL! }));

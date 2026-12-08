@@ -36,6 +36,8 @@ export interface AgentStartRequest {
   prompt: string;
   model?: string | null;
   effort?: string | null;
+  /** Claude Code only: auto (dontAsk), default, acceptEdits, plan, bypassPermissions */
+  permissionMode?: string | null;
   resumeSession?: string | null;
   instructions: string;
   executable?: string | null;
@@ -118,6 +120,12 @@ export interface GitHubRepo {
   updated_at: string | null;
 }
 
+export interface GitHubReleaseAsset {
+  name: string;
+  browser_download_url: string;
+  size: number;
+}
+
 export interface GitHubRelease {
   tag: string;
   name: string;
@@ -125,6 +133,7 @@ export interface GitHubRelease {
   body: string;
   published_at: string | null;
   prerelease: boolean;
+  assets: GitHubReleaseAsset[];
 }
 
 export interface BridgeTargetStatus {
@@ -238,9 +247,9 @@ export const ipc = {
     if (!isTauri) throw new Error("Discord sign-in needs the desktop app");
     return invoke<DiscordProfile>("discord_login", { clientId });
   },
-  async discordLogout(token: string) {
+  async discordLogout(token: string, clientId: string) {
     if (!isTauri) return;
-    await invoke("discord_logout", { token }).catch(() => undefined);
+    await invoke("discord_logout", { token, clientId }).catch(() => undefined);
   },
   async bridgesStatus(): Promise<{ targets: BridgeTargetStatus[]; platform: string }> {
     if (!isTauri) return { targets: [], platform: "web" };

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { House, Library, Puzzle, Settings, PanelLeft, Plus, Plug, MessageSquare, Search, Trash2, LoaderCircle, MessageCircleQuestion, X, Link2, Network, Newspaper, Code2, LayoutTemplate, Map } from "lucide-react";
+import { House, Library, Puzzle, Settings, PanelLeft, Plus, Plug, MessageSquare, Search, Trash2, LoaderCircle, MessageCircleQuestion, X, Link2, Network, Newspaper, LayoutTemplate, Map } from "lucide-react";
 import { AccountButton } from "./AccountMenu";
 import { STUDIOS } from "./StudioSwitch";
 import { getDoc } from "../store/doc";
@@ -319,9 +319,8 @@ export function Sidebar() {
         ))}
         {!collapsed && <div className="px-2.5 pb-1 pt-3 text-[11px] text-fg-4">Build</div>}
         {collapsed && <div className="mx-2 my-1.5 h-px bg-line" />}
-        <NavItem icon={<Code2 className="size-4" />} label="Codz · Lua" view="codz" collapsed={collapsed} />
         <NavItem icon={<LayoutTemplate className="size-4" />} label="Designz · UI" view="designz" collapsed={collapsed} />
-        <NavItem icon={<Map className="size-4" />} label="Mapz · Terrain" view="mapz" collapsed={collapsed} />
+        <NavItem icon={<Map className="size-4" />} label="Mapz · 3D maps" view="mapz" collapsed={collapsed} />
       </nav>
       <RunningAgents collapsed={collapsed} />
       {collapsed ? <div className="flex-1" /> : <HistoryList />}

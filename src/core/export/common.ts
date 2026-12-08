@@ -15,6 +15,7 @@ export type ExportFormat =
   | "rbxmx_rig"
   | "lua"
   | "png"
+  | "webm"
   | "creatorz";
 
 export interface ExportOptions {

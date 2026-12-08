@@ -109,7 +109,7 @@ export const RELEASES: Release[] = [
         title: "GitHub & updates",
         items: [
           { tag: "new", title: "GitHub device flow", detail: "Paste your OAuth App Client ID, approve a code on GitHub, and the token stays on this machine. No client secret, no password." },
-          { tag: "new", title: "Push the active asset", detail: "Writes the .creatorz project, a Markdown summary and the Designz JSON to creatorz/ in the chosen repo and branch, updating existing files." },
+          { tag: "new", title: "Push the active asset", detail: "Writes the .crz project, a Markdown summary and the Designz JSON to creatorz/ in the chosen repo and branch, updating existing files." },
           { tag: "new", title: "GitHub releases updater", detail: "Reads the latest release of the repository you configure, compares it with this build and shows a quiet banner with the download link. At most one check every six hours." },
           { tag: "new", title: "Standalone installer", detail: "installer/ is its own Tauri app with the Creatorz look: silent MSI download from a URL you set, checksum check, install folder, desktop and Start menu shortcuts, progress and launch." },
         ],

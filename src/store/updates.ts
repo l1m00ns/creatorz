@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { ipc, isTauri, type GitHubRelease } from "../lib/ipc";
+import { ipc, isTauri, type GitHubRelease, type GitHubReleaseAsset } from "../lib/ipc";
 import { CURRENT_VERSION } from "../data/patchNotes";
 import { useApp } from "./app";
 
@@ -16,6 +16,23 @@ export function isNewer(tag: string, current = CURRENT_VERSION): boolean {
     if (a[i] !== b[i]) return a[i] > b[i];
   }
   return false;
+}
+
+/**
+ * Pick the installer for updates. Updates always use the MSI (never the custom setup):
+ * Tauri names it Creatorz_<version>_x64_en-US.msi. Fall back to another Creatorz MSI, but never
+ * to an .exe or a zip.
+ */
+export function updateAsset(release: GitHubRelease): GitHubReleaseAsset | null {
+  const version = release.tag.replace(/^v/i, "");
+  const assets = release.assets ?? [];
+  const wanted = `creatorz_${version}_x64_en-us.msi`.toLowerCase();
+  return (
+    assets.find((a) => a.name.toLowerCase() === wanted) ??
+    assets.find((a) => /^creatorz_.*_x64_en-us\.msi$/i.test(a.name)) ??
+    assets.find((a) => /\.msi$/i.test(a.name) && !/custom|bundle/i.test(a.name)) ??
+    null
+  );
 }
 
 interface UpdatesState {

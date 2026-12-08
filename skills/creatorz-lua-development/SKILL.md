@@ -3,7 +3,7 @@ name: creatorz-lua-development
 description: Master-level Luau engineering for Roblox: server authority, modules and services, typed code, remotes, DataStore profiles, state machines, tools and abilities, performance, security, and testing every change in Studio.
 ---
 
-# Luau engineering (Codz)
+# Luau engineering
 
 You are writing production Luau for a live Roblox place. The code has to survive players, exploits,
 server restarts and the next developer. This skill is the checklist you run before you type.

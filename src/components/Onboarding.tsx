@@ -11,6 +11,7 @@ import { AgentLogo } from "./ProviderLogo";
 import { ModelPicker } from "./ModelPicker";
 import { STUDIOS } from "./StudioSwitch";
 import { Button, StatusDot, Switch } from "./ui";
+import { Flag, LanguagePicker } from "./LanguagePicker";
 
 const STEPS = ["Creatorz", "Build mode", "AI", "Preferences"] as const;
 
@@ -32,10 +33,22 @@ const STUDIO_TEXT: Record<Studio, string> = {
 };
 
 function Welcome() {
+  const language = useApp((s) => s.settings.language);
+  const update = useApp((s) => s.updateSettings);
   return (
     <div>
       <LogoMark className="mb-4 size-11" />
       <StepTitle title="Game assets, made with AI on your computer">No account. Your AI agent works in the app with its own tools, and you see each change as it happens.</StepTitle>
+      <div className="mb-5 rounded-xl border border-line p-3">
+        <div className="mb-2 flex items-center justify-between gap-3">
+          <div>
+            <div className="text-[12.5px] font-medium text-fg">Your language</div>
+            <div className="text-[11.5px] text-fg-3">The agent answers in it. Change it anytime in Settings.</div>
+          </div>
+          <Flag code={language} className="h-[15px] w-[21px]" />
+        </div>
+        <LanguagePicker compact value={language} onChange={(code) => update({ language: code })} />
+      </div>
       <div className="divide-y divide-line rounded-lg border border-line">
         {STUDIOS.map((s) => (
           <div key={s.id} className="flex items-center gap-3 px-3.5 py-2.5">

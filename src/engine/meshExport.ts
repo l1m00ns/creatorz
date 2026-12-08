@@ -13,7 +13,7 @@ import { buildProjectGroup } from "./geometry";
  * exporters: glTF/GLB with the part hierarchy and baked animations, OBJ + MTL, STL and PLY.
  */
 
-export const MESH_FORMATS = new Set<ExportFormat>(["glb", "gltf", "obj", "stl", "ply", "png", "creatorz"]);
+export const MESH_FORMATS = new Set<ExportFormat>(["glb", "gltf", "obj", "stl", "ply", "png", "webm", "creatorz"]);
 
 const hex = (c: THREE.Color) => c.getHexString();
 

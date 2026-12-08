@@ -33,6 +33,8 @@ pub struct AgentStartRequest {
     pub prompt: String,
     pub model: Option<String>,
     pub effort: Option<String>,
+    #[serde(default)]
+    pub permission_mode: Option<String>,
     pub resume_session: Option<String>,
     pub instructions: String,
     pub executable: Option<String>,
@@ -139,7 +141,14 @@ pub async fn agent_start(
                     "Grep",
                     "TodoWrite",
                     "--permission-mode",
-                    "dontAsk",
+                    match req.permission_mode.as_deref().unwrap_or("auto") {
+                        "default" => "default",
+                        "acceptEdits" => "acceptEdits",
+                        "plan" => "plan",
+                        "bypassPermissions" => "bypassPermissions",
+                        // "auto" and anything unknown: Creatorz's non-interactive MCP flow must not block.
+                        _ => "dontAsk",
+                    },
                     "--strict-mcp-config",
                     "--mcp-config",
                 ]

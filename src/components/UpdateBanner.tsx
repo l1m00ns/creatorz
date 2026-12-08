@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowUpRight, Download, X } from "lucide-react";
-import { useUpdates } from "../store/updates";
+import { updateAsset, useUpdates } from "../store/updates";
 import { ipc } from "../lib/ipc";
 import { CURRENT_VERSION } from "../data/patchNotes";
 import { EASE } from "../lib/motion";
@@ -11,6 +11,7 @@ export function UpdateBanner() {
   const dismissed = useUpdates((s) => s.dismissed);
   const dismiss = useUpdates((s) => s.dismiss);
   const show = !!release && release.tag !== dismissed;
+  const asset = release ? updateAsset(release) : null;
 
   return (
     <AnimatePresence initial={false}>
@@ -28,10 +29,10 @@ export function UpdateBanner() {
             <span className="truncate text-[11.5px] text-fg-3">· you are on {CURRENT_VERSION}{release!.name && release!.name !== release!.tag ? ` · ${release!.name}` : ""}</span>
             <div className="flex-1" />
             <button
-              onClick={() => void ipc.openUrl(release!.url)}
+              onClick={() => void ipc.openUrl(asset?.browser_download_url ?? release!.url)}
               className="flex h-6 items-center gap-1 rounded-md bg-fg px-2 text-[11px] font-medium text-bg hover:bg-white"
             >
-              Download <ArrowUpRight className="size-3" />
+              {asset ? `Download MSI · ${(asset.size / 1048576).toFixed(1)} MB` : "Download"} <ArrowUpRight className="size-3" />
             </button>
             <button onClick={dismiss} className="grid size-6 place-items-center rounded-md text-fg-4 hover:bg-white/[0.06] hover:text-fg" aria-label="Dismiss update">
               <X className="size-3.5" />

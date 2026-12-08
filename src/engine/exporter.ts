@@ -5,8 +5,18 @@ import { renderViews } from "./render";
 import { exportMeshProject } from "./meshExport";
 import { shapeCount } from "../core/project";
 import { browserDownload, ipc, isTauri } from "../lib/ipc";
+import { renderShowcase } from "./showcase";
 
-export async function buildExportFiles(project: Project, format: ExportFormat, options: Partial<ExportOptions> = {}): Promise<ExportFile[]> {
+export async function buildExportFiles(
+  project: Project,
+  format: ExportFormat,
+  options: Partial<ExportOptions> = {},
+  onVideoProgress?: (fraction: number, label: string) => void,
+): Promise<ExportFile[]> {
+  if (format === "webm") {
+    const bytes = await renderShowcase(project, { fps: options.fps ?? 30, onProgress: onVideoProgress });
+    return [{ name: `${safeFileName(project.meta.name)}_showcase.webm`, data: bytes, mime: "video/webm" }];
+  }
   if (format === "png") {
     const r = await renderViews(project, { views: ["iso"], size: 1024, labels: false, transparent: true, grid: false });
     const bin = atob(r.base64);

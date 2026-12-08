@@ -95,7 +95,7 @@ async function begin(doc: ProjectDoc, req: GenerateRequest, agent: AgentChoice, 
     { ...request, askQuestions: request.askQuestions ?? settings.generation.askQuestions, economy },
     settings.generation.contextSaver,
   );
-  doc.gen = { status: "running", provider: kind, label: `${label.subtitle} · ${label.title}`, runId, startedAt: Date.now(), toolCalls: 0, checkpoint: doc.undoStack.length, phase: "plan", progress: 2, message: "Starting" };
+  doc.gen = { status: "running", provider: kind, label: `${label.subtitle} · ${label.title}`, runId, startedAt: Date.now(), toolCalls: 0, tokensIn: 0, tokensOut: 0, checkpoint: doc.undoStack.length, phase: "plan", progress: 2, message: "Starting" };
   if (depth === 0) doc.log({ kind: "user", text: req.prompt });
   const instructions = buildInstructions(settings, kind, modeOf(doc.project), studioOf(doc.project), { economy, webSearch: settings.webSearch.enabled });
   if (doc.rememberContext) doc.context.lastRun = { status: "interrupted", label: doc.gen.label ?? kind, at: Date.now() };
@@ -126,6 +126,7 @@ async function begin(doc: ProjectDoc, req: GenerateRequest, agent: AgentChoice, 
         prompt: task,
         model: s.model || null,
         effort: (provider === "claude" ? settings.claude.effort : settings.codex.effort) || null,
+        permissionMode: provider === "claude" ? settings.claude.permissionMode ?? "auto" : null,
         resumeSession,
         instructions,
         executable: s.path || null,
@@ -168,14 +169,16 @@ async function begin(doc: ProjectDoc, req: GenerateRequest, agent: AgentChoice, 
       disabledSkills: settings.disabledSkills,
       thoughts: settings.streaming.thoughts,
       showUsage: settings.streaming.usage,
-      onUsage: (input, output) =>
+      onUsage: (input, output) => {
+        doc.gen = { ...doc.gen, tokensIn: (doc.gen.tokensIn ?? 0) + input, tokensOut: (doc.gen.tokensOut ?? 0) + output };
         useQuota.getState().record({
           provider: p.id,
           model: agent.model,
           input,
           output,
           cost: price ? (input / 1_000_000) * price[0] + (output / 1_000_000) * price[1] : 0,
-        }),
+        });
+      },
     },
   );
   run

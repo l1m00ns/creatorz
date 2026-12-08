@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { motion } from "motion/react";
 import { ArrowRight, Box, Check, ExternalLink, LoaderCircle, LogIn, ShieldCheck, Sparkles, WifiOff } from "lucide-react";
-import { useAuth } from "../store/auth";
+import { useAuth, DISCORD_REDIRECT_URI } from "../store/auth";
+import { CURRENT_VERSION } from "../data/patchNotes";
 import { ipc, isTauri } from "../lib/ipc";
 import { Button, Input, Tip } from "./ui";
 import { LogoMark, Wordmark } from "./Logo";
@@ -67,7 +68,7 @@ export function LoginScreen() {
               ))}
             </div>
           </motion.div>
-          <div className="text-[11px] text-fg-4">Version 1.3.0 · desktop · Windows, macOS, Linux</div>
+          <div className="text-[11px] text-fg-4">Version {CURRENT_VERSION} · desktop · Windows, macOS, Linux</div>
         </div>
 
         <div className="flex min-h-0 items-center justify-center p-6 lg:p-12">
@@ -131,6 +132,7 @@ export function LoginScreen() {
               <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} className="overflow-hidden">
                 <div className="mt-2 rounded-xl bg-white/[0.025] p-3 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.05)]">
                   <label className="text-[11px] font-medium text-fg-2">Discord Client ID</label>
+                  <p className="mt-0.5 text-[10px] leading-snug text-fg-4">Preconfigured for Creatorz. Replace it only to use your own Discord application.</p>
                   <Input
                     value={clientId}
                     onChange={(e) => setClientId(e.target.value)}
@@ -140,8 +142,9 @@ export function LoginScreen() {
                   />
                   <ol className="mt-2 flex flex-col gap-1 text-[10.5px] leading-relaxed text-fg-4">
                     <li>1. Create an application at discord.com/developers/applications.</li>
-                    <li>2. OAuth2 → add <code className="text-fg-2">http://127.0.0.1</code> as a redirect URL.</li>
-                    <li>3. Paste the Client ID above, then press Continue with Discord.</li>
+                    <li>2. OAuth2 → Redirects → add exactly <code className="selectable text-fg-2">{DISCORD_REDIRECT_URI}</code>.</li>
+                    <li>3. OAuth2 → Public Client → turn it on. No Client Secret is needed or stored.</li>
+                    <li>4. Paste the Client ID above, then press Continue with Discord.</li>
                   </ol>
                   <button
                     onClick={() => void ipc.openUrl("https://discord.com/developers/applications")}

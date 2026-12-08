@@ -15,7 +15,7 @@ Windows installers are attached to the [latest release](https://github.com/l1m00
 | **Soundz** | Designs sound effects from physical models: struck objects by material and shape, friction, debris, liquids, voices, strings. Exports WAV. |
 | **Visualz** | Builds effects from GPU particles, animated 3D shells, ribbons, ground marks and lights, on their own or on an animation. Exports spritesheets and Roblox emitters. |
 | **Roblox** | Shows the connected Roblox Studio live, with its explorer, output and every change the agent makes in it. |
-| **Codz** | A Luau workbench: production templates, static checks, a line-numbered editor, Run in Studio and a handoff to the Roblox agent. |
+| **Mapz** | A full 3D map generator and walkable simulator: terrain, water or lava, forests, rocks, ruins, spawns, boundary walls, weather and a matching Studio Luau build (up to 512×512 blocks). |
 | **Designz** | A 1280×720 UI canvas with layers, drag and resize, four presets, and export to a complete Roblox ScreenGui script, SVG and JSON. |
 
 One project holds the model, its clips, its sounds and its effects. Sounds and effects can be placed on a clip's timeline.
@@ -36,7 +36,7 @@ npm run app
 
 ## Account, quotas and eco mode
 
-Signing in with Discord is optional and uses only the `identify` and `email` scopes through a loopback listener owned by the app; no password is stored and the token stays on the machine.
+Signing in with Discord is optional and uses only the `identify` and `email` scopes through the authorization code flow with PKCE and a loopback listener owned by the app. The redirect is `http://127.0.0.1:53134/callback`; register that exact URL and enable **Public Client** on the Discord application. No password or Client Secret is stored, and the token stays on the machine. Creatorz ships its own Client ID; replace it in Settings → Account to use another application.
 
 Settings → Usage tracks tokens in and out per provider turn, estimates spend with the catalog price, and lets you set a daily or monthly budget. The composer shows the estimated cost of the next run before you send it. **Eco mode** trims the skill list, asks for one batched call per phase and one render per phase. The sparkle button enhances a brief locally, without spending tokens.
 
@@ -44,7 +44,7 @@ Web research is off by default. The globe button in the composer lets agents fin
 
 ## Mentions, themes and GitHub
 
-Type `@` in the composer to call a studio directly: `@visualz`, `@soundz`, `@animatorz`, `@modelz`, `@roblox`, `@codz`, `@designz`, `@web`. The agent receives the matching skill and tool route in the same prompt, so it acts on the mention without being told again.
+Type `@` in the composer to call a studio directly: `@visualz`, `@soundz`, `@animatorz`, `@modelz`, `@roblox`, `@designz`, `@mapz`, `@web`. The agent receives the matching skill and tool route in the same prompt, so it acts on the mention without being told again.
 
 Three signature themes ship with 4K backdrops and their own display faces: **Vice City '26** (Anton), **Strawberry Kitty** (Baloo 2) and **Webhead** (Bangers). Picking one applies its accent and corner radius; Auto-tune restores the intended look after manual edits. Wallpapers and display type can be turned off.
 
@@ -58,7 +58,7 @@ Claude Code and Codex are detected on the machine and need no key. Cloud provide
 
 **Bridges** (sidebar → Bridges) connect the agents already on the machine in one click: Claude Code, Codex, OpenCode, Freebuff, Devin, GitHub Copilot, VS Code, Claude Desktop, Cursor, Cline, Zed and Windsurf. Each client gets the entry its own documentation specifies, the previous config file is backed up, and nothing else in the file is touched.
 
-Agents reach the app through an MCP server (`creatorz --mcp`) and through skills in [`skills/`](skills). Each kind of output has a tool that shows it back to the agent: `render_views` for geometry and poses, `render_sound` for a waveform, a spectrogram and measurements, `render_effect` for frames across an effect's life.
+Agents reach the app through an MCP server (`creatorz --mcp`) and through skills in [`skills/`](skills). The Roblox pack covers Luau, instances, remotes, DataStore, physics, pathfinding, terrain, tweening, audio, cameras, chat, monetization, security, optimization, testing, avatars and animation, each with the official documentation links and production patterns. Each kind of output also has a tool that shows it back to the agent: `render_views` for geometry and poses, `render_sound` for a waveform, a spectrogram and measurements, `render_effect` for frames across an effect's life.
 
 ## Animatorz
 

@@ -1,4 +1,5 @@
 import type { Settings } from "../store/app";
+import { languageInstruction } from "../i18n/languages";
 import type { ProjectDoc, ProviderId } from "../store/doc";
 import type { AssetMode, Studio } from "../core/types";
 import { SKILLS } from "../skills";
@@ -50,6 +51,10 @@ const CORE_SKILLS = new Set([
   "creatorz-visualz",
   "creatorz-roblox-studio",
   "creatorz-roblox-scripting",
+  "creatorz-roblox-instances",
+  "creatorz-roblox-remote-events",
+  "creatorz-roblox-datastore",
+  "creatorz-roblox-security",
   "creatorz-lua-development",
   "creatorz-mapz",
   "creatorz-web-research",
@@ -155,6 +160,7 @@ const VOICE = `## How you write to the user
 Plain and short, like a colleague reporting on work. State what you did and what is left. No emojis, no exclamation marks, no praise for the request, no "Great choice", no marketing words. Write in the user's language.`;
 
 export function buildInstructions(settings: Settings, provider: ProviderId, mode: AssetMode = "pixel", studio: Studio = "model", opts: InstructionOptions = {}): string {
+  const voiceRules = `${VOICE}\n${languageInstruction(settings.language)}`;
   const all = skillsForMode(mode).filter((s) => !settings.disabledSkills.includes(s.id) && (s.id !== "creatorz-blender-bridge" || settings.blender.enabled));
   const enabled = opts.economy ? all.filter((s) => CORE_SKILLS.has(s.id)) : all;
   const extras = instructionExtras(opts);
@@ -207,7 +213,7 @@ ${extras}\n\n${detail}
 ## Coordinate system
 ${studio === "roblox" ? "In Studio, Y is up and the unit is the stud; a character is about 5 studs tall. " : ""}In Creatorz, Y is up. The FRONT of the asset faces **-Z**, its RIGHT side is **+X**. Rotations are Euler degrees XYZ around the pivot. +X swings a hanging limb forward, +Z raises the right arm outward, -Z raises the left arm, +Y turns the head to its left. 1 unit = 1 grid square.
 
-${VOICE}
+${voiceRules}
 
 ## Skills available
 ${skillLines}
@@ -232,7 +238,7 @@ ${modeRules(mode, cli)}
 12. Stay within the requested size and the style the user described. Center the asset on x = 0 / z = 0 with its lowest point at y = 0, front facing -Z.
 13. Finish with a concise summary for the user: what you built, the parts and rig, the animations, and anything you were unable to get right. Do not export unless asked. If the user asks to send it to Roblox Studio, call \`send_to_studio\`.
 
-${VOICE}
+${voiceRules}
 
 ## Coordinate system (memorize)
 - Y is up. The asset FRONT faces **-Z** (Roblox convention). The asset's RIGHT side is **+X**, its LEFT side is **-X**. 1 ${units}.

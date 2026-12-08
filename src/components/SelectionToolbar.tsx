@@ -31,13 +31,28 @@ export function SelectionToolbar() {
       timer = setTimeout(() => {
         if (open) return;
         const sel = window.getSelection();
-        if (!sel || sel.isCollapsed || sel.rangeCount === 0) return;
+        if (!sel || sel.isCollapsed || sel.rangeCount === 0) {
+          if (!open) setDraft(null);
+          return;
+        }
         const text = sel.toString().replace(/\s+/g, " ").trim();
-        if (text.length < 4) return;
+        if (text.length < 4) {
+          if (!open) setDraft(null);
+          return;
+        }
         const node = sel.anchorNode;
         const el = node instanceof Element ? node : node?.parentElement;
+        // Chat messages are selectable for copy/paste, but a comment on a message is noise: the
+        // user writes notes in the composer instead.
+        if (el?.closest("[data-cz-chat]")) {
+          if (!open) setDraft(null);
+          return;
+        }
         const host = el?.closest(SELECTABLE) as HTMLElement | null;
-        if (!host) return;
+        if (!host) {
+          if (!open) setDraft(null);
+          return;
+        }
         const range = sel.getRangeAt(0);
         const rect = range.getBoundingClientRect();
         if (!rect.width || !rect.height) return;
@@ -65,6 +80,15 @@ export function SelectionToolbar() {
   useEffect(() => {
     if (open) setTimeout(() => area.current?.focus(), 30);
   }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const outside = (e: PointerEvent) => {
+      if (!box.current?.contains(e.target as Node)) setDraft(null);
+    };
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, [open, setDraft]);
 
   if (!draft || !enabled) return null;
 

@@ -106,9 +106,19 @@ fn targets() -> Vec<Target> {
         });
     }
 
+    // OpenCode v2 reads opencode.json(c); keep an existing file's extension instead of
+    // creating a second config next to it.
+    let opencode_dir = home.join(".config").join("opencode");
+    let opencode_file = if opencode_dir.join("opencode.json").exists() {
+        "opencode.json"
+    } else if opencode_dir.join("opencode.jsonc").exists() {
+        "opencode.jsonc"
+    } else {
+        "opencode.json"
+    };
     out.push(Target {
         id: "opencode",
-        path: home.join(".config").join("opencode").join("opencode.json"),
+        path: opencode_dir.join(opencode_file),
         key: &["mcp", "servers", "creatorz"],
     });
     out.push(Target {
@@ -195,6 +205,50 @@ fn strip_jsonc(input: &str) -> String {
     out
 }
 
+/// Remove commas that only precede a closing brace/bracket, outside strings.
+fn strip_trailing_commas(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = String::with_capacity(input.len());
+    let mut in_string = false;
+    let mut escaped = false;
+    let mut i = 0;
+    while i < bytes.len() {
+        let c = bytes[i] as char;
+        if in_string {
+            out.push(c);
+            if escaped {
+                escaped = false;
+            } else if c == '\\' {
+                escaped = true;
+            } else if c == '"' {
+                in_string = false;
+            }
+            i += 1;
+            continue;
+        }
+        if c == '"' {
+            in_string = true;
+            out.push(c);
+            i += 1;
+        } else if c == ',' {
+            let mut j = i + 1;
+            while j < bytes.len() && (bytes[j] as char).is_ascii_whitespace() {
+                j += 1;
+            }
+            if j < bytes.len() && (bytes[j] == b'}' || bytes[j] == b']') {
+                i += 1; // drop the comma, keep the whitespace
+            } else {
+                out.push(c);
+                i += 1;
+            }
+        } else {
+            out.push(c);
+            i += 1;
+        }
+    }
+    out
+}
+
 fn read_object(path: &PathBuf) -> Result<Map<String, Value>, String> {
     if !path.exists() {
         return Ok(Map::new());
@@ -205,7 +259,7 @@ fn read_object(path: &PathBuf) -> Result<Map<String, Value>, String> {
     }
     let cleaned = strip_jsonc(&raw);
     // A trailing comma is tolerated by JSONC but not by serde.
-    let cleaned = cleaned.replace(",\n}", "\n}").replace(",\n  }", "\n  }");
+    let cleaned = strip_trailing_commas(&cleaned);
     match serde_json::from_str::<Value>(&cleaned) {
         Ok(Value::Object(map)) => Ok(map),
         Ok(_) => Err(format!("{} does not contain a JSON object", path.display())),
@@ -246,6 +300,53 @@ fn find(id: &str) -> Result<Target, String> {
     targets().into_iter().find(|t| t.id == id).ok_or_else(|| format!("No configuration path for \"{id}\" on this system"))
 }
 
+/// OpenCode is often installed outside PATH: the Git Bash installer uses ~/.opencode/bin, the
+/// Windows desktop app bundles its CLI under %APPDATA% or %LOCALAPPDATA%, and package managers
+/// add wrappers elsewhere. Check PATH first, then the documented install locations.
+fn find_opencode() -> Option<String> {
+    let exe = if cfg!(windows) { "opencode.exe" } else { "opencode" };
+    if let Ok(path) = which::which("opencode") {
+        return Some(path.to_string_lossy().to_string());
+    }
+    let mut candidates: Vec<PathBuf> = Vec::new();
+    if let Some(home) = home() {
+        for dir in [".opencode/bin", ".bun/bin", ".local/bin", "scoop/shims"] {
+            candidates.push(home.join(dir).join(exe));
+        }
+    }
+    if let Some(a) = appdata() {
+        candidates.push(a.join("npm").join("opencode.cmd"));
+        candidates.push(a.join("ai.opencode.desktop").join("bin").join(exe));
+        // The desktop app stages each version's bundled CLI in its own folder.
+        if let Ok(entries) = std::fs::read_dir(a.join("ai.opencode.desktop").join("cli")) {
+            for entry in entries.flatten() {
+                candidates.push(entry.path().join("opencode.exe"));
+                candidates.push(entry.path().join("opencode-cli.exe"));
+            }
+        }
+    }
+    if let Some(local) = std::env::var_os("LOCALAPPDATA").map(PathBuf::from) {
+        // Do not fall back to the Electron shell: it opens the GUI, not an MCP stdio server.
+        candidates.push(local.join("Programs").join("OpenCode").join("opencode.exe"));
+        candidates.push(local.join("Programs").join("opencode").join("opencode.exe"));
+    }
+    #[cfg(target_os = "macos")]
+    candidates.push(PathBuf::from("/Applications/OpenCode.app/Contents/Resources/opencode-cli"));
+    candidates.into_iter().find(|path| path.is_file()).map(|path| path.to_string_lossy().to_string())
+}
+
+fn detect_executable(id: &str) -> Option<String> {
+    if id == "opencode" {
+        if let Some(path) = find_opencode() {
+            return Some(path);
+        }
+    }
+    BINARIES
+        .iter()
+        .find(|(bin, _)| *bin == id)
+        .and_then(|(_, names)| names.iter().find_map(|name| which::which(name).ok().map(|p| p.to_string_lossy().to_string())))
+}
+
 /// Status of every known client: path, whether the file and its folder exist, whether `creatorz`
 /// is already configured, and whether the CLI/app was found in PATH.
 #[tauri::command]
@@ -259,10 +360,7 @@ pub fn bridges_status() -> Value {
         .filter(|t| seen.insert(t.id.to_string()))
         .map(|t| {
             let configured = read_object(&t.path).map(|o| deep_has(&o, t.key)).unwrap_or(false);
-            let exe = BINARIES
-                .iter()
-                .find(|(id, _)| *id == t.id)
-                .and_then(|(_, names)| names.iter().find_map(|n| which::which(n).ok().map(|p| p.to_string_lossy().to_string())));
+            let exe = detect_executable(t.id);
             json!({
                 "id": t.id,
                 "path": t.path.to_string_lossy(),
@@ -364,6 +462,15 @@ mod tests {
         let v: Value = serde_json::from_str(&cleaned).unwrap();
         assert_eq!(v["url"], "http://x//y");
         assert_eq!(v["n"], 1);
+    }
+
+    #[test]
+    fn jsonc_trailing_commas_are_removed_outside_strings() {
+        let src = "{\n  \"a\": [1, 2,],\n  \"b\": {\"text\": \"keep,}\",},\n}";
+        let cleaned = strip_trailing_commas(src);
+        let v: Value = serde_json::from_str(&cleaned).unwrap();
+        assert_eq!(v["a"][1], 2);
+        assert_eq!(v["b"]["text"], "keep,}");
     }
 
     #[test]

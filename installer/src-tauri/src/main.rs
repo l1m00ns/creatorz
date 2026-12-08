@@ -23,6 +23,20 @@ pub struct Config {
     url_configured: bool,
     hash_required: bool,
     default_dir: String,
+    installed_version: Option<String>,
+    installed_dir: Option<String>,
+    /// true when a Creatorz install was found and its version differs from this setup
+    update_available: bool,
+    /// true when this setup is newer than the installed build
+    is_newer: bool,
+    user_data_dir: String,
+    user_data_exists: bool,
+}
+
+#[derive(Deserialize, Serialize)]
+struct InstalledApp {
+    version: String,
+    dir: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -59,15 +73,131 @@ fn default_dir() -> String {
         .unwrap_or_else(|_| "C:\\Program Files\\Creatorz".into())
 }
 
+fn user_data_dir() -> String {
+    std::env::var("APPDATA")
+        .map(|p| format!("{p}\\com.creatorz.app"))
+        .unwrap_or_else(|_| "%APPDATA%\\com.creatorz.app".into())
+}
+
+fn version_tuple(v: &str) -> Vec<u64> {
+    v.trim_start_matches(['v', 'V'])
+        .split(|c: char| !c.is_ascii_digit())
+        .filter(|s| !s.is_empty())
+        .filter_map(|s| s.parse().ok())
+        .collect()
+}
+
+fn is_newer(current: &str, installed: &str) -> bool {
+    let a = version_tuple(current);
+    let b = version_tuple(installed);
+    for i in 0..a.len().max(b.len()) {
+        match a.get(i).unwrap_or(&0).cmp(b.get(i).unwrap_or(&0)) {
+            std::cmp::Ordering::Greater => return true,
+            std::cmp::Ordering::Less => return false,
+            std::cmp::Ordering::Equal => {}
+        }
+    }
+    false
+}
+
+fn versions_equal(a: &str, b: &str) -> bool {
+    let x = version_tuple(a);
+    let y = version_tuple(b);
+    (0..3).all(|i| x.get(i).unwrap_or(&0) == y.get(i).unwrap_or(&0))
+}
+
+/// Reads the installed version from the MSI uninstall registration (DisplayVersion), then falls
+/// back to the Creatorz.exe version metadata. This is the version Windows itself reports.
+fn detect_installed() -> Option<InstalledApp> {
+    let script = r#"$paths = @(
+  'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
+  'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*',
+  'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*'
+)
+$app = Get-ItemProperty -Path $paths -ErrorAction SilentlyContinue |
+  Where-Object { $_.DisplayName -like 'Creatorz*' -and $_.DisplayName -notlike '*Setup*' } |
+  Sort-Object DisplayVersion -Descending | Select-Object -First 1
+if ($app) {
+  $dir = [string]$app.InstallLocation
+  if (-not $dir -and $app.DisplayIcon) {
+    $icon = ([string]$app.DisplayIcon) -replace '"','' -replace ',\d+$',''
+    if ($icon) { $dir = Split-Path -Parent $icon }
+  }
+  [pscustomobject]@{ version = [string]$app.DisplayVersion; dir = $dir } | ConvertTo-Json -Compress
+}"#;
+    if let Ok(text) = ps(script) {
+        if !text.is_empty() {
+            if let Ok(mut app) = serde_json::from_str::<InstalledApp>(&text) {
+                if !app.version.trim().is_empty() {
+                    if app.dir.as_deref().unwrap_or("").trim().is_empty() {
+                        app.dir = None;
+                    }
+                    return Some(app);
+                }
+            }
+        }
+    }
+
+    let local = std::env::var("LOCALAPPDATA").ok();
+    let program_files = std::env::var("PROGRAMFILES").ok();
+    let mut candidates: Vec<PathBuf> = vec![PathBuf::from(default_dir())];
+    if let Some(p) = local {
+        candidates.push(PathBuf::from(&p).join("Programs").join(config::APP_NAME));
+        candidates.push(PathBuf::from(p).join(config::APP_NAME));
+    }
+    if let Some(p) = program_files {
+        candidates.push(PathBuf::from(p).join(config::APP_NAME));
+    }
+    for dir in candidates {
+        let exe = dir.join(config::APP_EXE);
+        if !exe.exists() {
+            continue;
+        }
+        let script = format!(
+            "if (Test-Path -LiteralPath '{}') {{ (Get-Item -LiteralPath '{}').VersionInfo.ProductVersion }}",
+            exe.display().to_string().replace('\'', "''"),
+            exe.display().to_string().replace('\'', "''")
+        );
+        if let Ok(version) = ps(&script) {
+            let version = version.trim().trim_start_matches(['v', 'V']).to_string();
+            if !version.is_empty() {
+                return Some(InstalledApp { version, dir: Some(dir.display().to_string()) });
+            }
+        }
+    }
+    None
+}
+
+fn creatorz_running() -> bool {
+    let out = Command::new("tasklist")
+        .args(["/FI", "IMAGENAME eq Creatorz.exe", "/NH"])
+        .output();
+    out.map(|o| String::from_utf8_lossy(&o.stdout).to_lowercase().contains("creatorz.exe"))
+        .unwrap_or(false)
+}
+
 #[tauri::command]
 fn setup_config() -> Config {
+    let installed = detect_installed();
+    let dir = installed
+        .as_ref()
+        .and_then(|a| a.dir.clone())
+        .filter(|d| !d.trim().is_empty())
+        .unwrap_or_else(default_dir);
+    let data_dir = user_data_dir();
     Config {
         name: config::APP_NAME,
         version: config::APP_VERSION,
         msi: config::MSI_FILE,
         url_configured: !config::RELEASE_URL.contains("OWNER/REPOSITORY"),
         hash_required: !config::SHA256.is_empty(),
-        default_dir: default_dir(),
+        default_dir: dir,
+        update_available: installed.as_ref().map(|a| !versions_equal(&a.version, config::APP_VERSION)).unwrap_or(false),
+        is_newer: installed.as_ref().map(|a| is_newer(config::APP_VERSION, &a.version)).unwrap_or(false),
+        installed_version: installed.as_ref().map(|a| a.version.clone()),
+        installed_dir: installed.and_then(|a| a.dir),
+        user_data_exists: Path::new(&data_dir).exists(),
+        user_data_dir: data_dir,
     }
 }
 
@@ -148,6 +278,7 @@ fn download(app: &AppHandle, dest: &Path) -> Result<(), String> {
 }
 
 fn create_shortcut(exe: &Path, link: &Path) -> Result<(), String> {
+    let quote = |p: &Path| p.display().to_string().replace('\'', "''");
     let script = format!(
         "$ws = New-Object -ComObject WScript.Shell; \
          $sc = $ws.CreateShortcut('{}'); \
@@ -156,10 +287,10 @@ fn create_shortcut(exe: &Path, link: &Path) -> Result<(), String> {
          $sc.IconLocation = '{}'; \
          $sc.Description = 'Creatorz · AI studio for game assets'; \
          $sc.Save()",
-        link.display(),
-        exe.display(),
-        exe.parent().unwrap_or(Path::new(".")).display(),
-        exe.display()
+        quote(link),
+        quote(exe),
+        quote(exe.parent().unwrap_or(Path::new("."))),
+        quote(exe)
     );
     ps(&script).map(|_| ())
 }
@@ -214,6 +345,21 @@ async fn install(app: AppHandle, opts: InstallOptions) -> Result<String, String>
         if !dir.is_absolute() {
             return Err("The install folder must be an absolute path".into());
         }
+        if creatorz_running() {
+            return Err("Creatorz is still open. Close it, then run the update again — this replaces the app files without touching your projects.".into());
+        }
+        let data_dir = user_data_dir();
+        if Path::new(&data_dir).exists() {
+            emit(&app, "download", 1.5, format!("Your projects and settings in {data_dir} will be kept"));
+        }
+        let previous = detect_installed();
+        if let Some(old) = &previous {
+            if let Some(old_dir) = &old.dir {
+                if !old_dir.trim().is_empty() && Path::new(old_dir) != dir.as_path() {
+                    emit(&app, "download", 2.0, format!("Creatorz {} is in {}; installing to a new folder keeps the old copy", old.version, old_dir));
+                }
+            }
+        }
         let bundled = local_msi();
         let msi = bundled
             .clone()
@@ -246,6 +392,24 @@ async fn install(app: AppHandle, opts: InstallOptions) -> Result<String, String>
                 exe.display()
             ));
         }
+        // Confirm the files on disk are the new build, not a leftover from the previous install.
+        let check = format!(
+            "(Get-Item -LiteralPath '{}').VersionInfo.ProductVersion",
+            exe.display().to_string().replace('\'', "''")
+        );
+        if let Ok(got) = ps(&check) {
+            let got = got.trim().trim_start_matches(['v', 'V']).to_string();
+            if !got.is_empty() && !versions_equal(&got, config::APP_VERSION) {
+                return Err(format!(
+                    "Windows Installer finished but {} still reports version {got} (this setup is {}). Close any running Creatorz and try again.",
+                    exe.display(),
+                    config::APP_VERSION
+                ));
+            }
+            if !got.is_empty() {
+                emit(&app, "install", 95.0, format!("Creatorz {got} is in place"));
+            }
+        }
 
         emit(&app, "shortcuts", 96.0, "Creating shortcuts…");
         if opts.desktop_shortcut {
@@ -268,7 +432,7 @@ async fn install(app: AppHandle, opts: InstallOptions) -> Result<String, String>
             let _ = ps(&script);
         }
 
-        emit(&app, "done", 100.0, "Creatorz is installed");
+        emit(&app, "done", 100.0, if previous.is_some() { "Creatorz is up to date — your projects and settings are untouched" } else { "Creatorz is installed" });
         if opts.launch {
             let _ = Command::new(&exe).spawn();
         }
@@ -279,8 +443,10 @@ async fn install(app: AppHandle, opts: InstallOptions) -> Result<String, String>
 }
 
 #[tauri::command]
-fn launch(dir: String) -> Result<(), String> {
-    let exe = PathBuf::from(dir).join(config::APP_EXE);
+fn launch(path: String) -> Result<(), String> {
+    // install returns the exe path; older callers passed the install folder.
+    let given = PathBuf::from(path);
+    let exe = if given.extension().is_some() { given } else { given.join(config::APP_EXE) };
     Command::new(&exe)
         .spawn()
         .map(|_| ())
@@ -297,6 +463,11 @@ fn close_window(window: tauri::Window) {
     let _ = window.close();
 }
 
+#[tauri::command]
+fn minimize_window(window: tauri::Window) {
+    let _ = window.minimize();
+}
+
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
@@ -305,7 +476,8 @@ fn main() {
             install,
             launch,
             open_release,
-            close_window
+            close_window,
+            minimize_window
         ])
         .run(tauri::generate_context!())
         .expect("Creatorz Setup failed to start");

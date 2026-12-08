@@ -9,8 +9,9 @@ import { renderThumbnail } from "../engine/render";
 import { useCatalog } from "../providers/catalog";
 import { readEnvKeys } from "../lib/net";
 import { logger, type LogLevel } from "../lib/logger";
+import { DEFAULT_LANGUAGE, LANGUAGES, applyLanguage } from "../i18n/languages";
 
-export type View = "home" | "playground" | "animatorz" | "library" | "providers" | "skills" | "settings" | "bridges" | "patchNotes" | "codz" | "designz" | "mapz";
+export type View = "home" | "playground" | "animatorz" | "library" | "providers" | "skills" | "settings" | "bridges" | "patchNotes" | "designz" | "mapz";
 
 /** Which agent generates assets: a local CLI agent, or a catalog provider + model through its API. */
 export type AgentChoice = { kind: "claude" } | { kind: "codex" } | { kind: "api"; provider: string; model: string };
@@ -102,7 +103,9 @@ export const ACCENTS: Record<AccentId, { label: string; a: string; b: string }> 
 
 export interface Settings {
   agent: AgentChoice;
-  claude: { enabled: boolean; path: string; model: string; effort: string };
+  /** BCP-47 / ISO 639 code chosen at first start or in Settings */
+  language: string;
+  claude: { enabled: boolean; path: string; model: string; effort: string; permissionMode: "auto" | "default" | "acceptEdits" | "plan" | "bypassPermissions" };
   codex: { enabled: boolean; path: string; model: string; effort: string };
   connections: Record<string, Connection>;
   favoriteModels: string[];
@@ -125,7 +128,14 @@ export interface Settings {
   /** Token economy: shorter instructions, fewer skills, batched calls, fewer renders */
   economy: { enabled: boolean };
   streaming: { enabled: boolean; thoughts: boolean; usage: boolean; reconnect: boolean };
-  webSearch: { enabled: boolean; provider: "openverse" | "duckduckgo" | "wikipedia"; maxImages: number; attribution: boolean };
+  webSearch: {
+    enabled: boolean;
+    provider: "auto" | "google" | "openverse" | "wikimedia";
+    googleKey: string;
+    googleCx: string;
+    maxImages: number;
+    attribution: boolean;
+  };
   annotations: { enabled: boolean; quote: boolean };
   logging: { level: LogLevel; http: boolean; persist: boolean };
   prompt: { autoEnhance: boolean; style: "precise" | "creative" };
@@ -139,7 +149,8 @@ export interface Settings {
 
 export const DEFAULT_SETTINGS: Settings = {
   agent: { kind: "claude" },
-  claude: { enabled: true, path: "", model: "", effort: "" },
+  language: DEFAULT_LANGUAGE,
+  claude: { enabled: true, path: "", model: "", effort: "", permissionMode: "auto" },
   codex: { enabled: true, path: "", model: "", effort: "" },
   connections: {},
   favoriteModels: [],
@@ -147,7 +158,7 @@ export const DEFAULT_SETTINGS: Settings = {
   blender: { enabled: false, command: "uvx", args: "blender-mcp" },
   roblox: { apiKey: "", creatorType: "user", creatorId: "" },
   github: { clientId: "", token: "", login: "", avatar: "", repo: "", branch: "main" },
-  updates: { repo: "", checkOnStart: true },
+  updates: { repo: "l1m00ns/creatorz-update", checkOnStart: true },
   viewport: { ao: true, shadows: true, bloom: true, grid: true, autoFocus: true, popEffect: true },
   generation: { size: "m", animate: true, autoReview: true, customInstructions: "", contextSaver: true, askQuestions: true, mode: "pixel", precision: "high" },
   export: { meshScale: 0.1, studsPerVoxel: 0.25 },
@@ -156,7 +167,7 @@ export const DEFAULT_SETTINGS: Settings = {
   fallback: null,
   economy: { enabled: false },
   streaming: { enabled: true, thoughts: true, usage: true, reconnect: true },
-  webSearch: { enabled: false, provider: "openverse", maxImages: 6, attribution: true },
+  webSearch: { enabled: false, provider: "auto", googleKey: "", googleCx: "", maxImages: 6, attribution: true },
   annotations: { enabled: true, quote: true },
   logging: { level: "info", http: false, persist: false },
   prompt: { autoEnhance: false, style: "precise" },
@@ -205,6 +216,9 @@ function mergeSettings(raw: LegacySettings | null): Settings {
     "voxel-vehicles": "creatorz-vehicles", "voxel-animation": "creatorz-animation", "roblox-export": "creatorz-roblox-export",
     "asset-quality-review": "creatorz-quality-review", "blender-mcp-bridge": "creatorz-blender-bridge",
   };
+  if (!out.updates.repo.trim()) out.updates.repo = d.updates.repo;
+  if (!LANGUAGES.some((l) => l.code === out.language)) out.language = DEFAULT_LANGUAGE;
+  if (!["auto", "google", "openverse", "wikimedia"].includes(out.webSearch.provider)) out.webSearch.provider = "auto";
   out.disabledSkills = out.disabledSkills.map((id) => renamed[id] ?? id);
   delete (out.generation as Record<string, unknown>).style;
   // migrate the first-version provider settings
@@ -361,6 +375,7 @@ export const useApp = create<AppState>((set, get) => ({
     const settings = mergeSettings(raw as LegacySettings | null);
     set({ settings });
     applyAppearance(settings.appearance, settings.theme);
+    applyLanguage(settings.language);
     logger.setLevel(settings.logging.level);
     logger.info("app", `Settings loaded · theme ${settings.theme.id} · ${settings.economy.enabled ? "eco" : "standard"} mode`);
     void useCatalog.getState().load().then(() => get().scanEnvKeys());
@@ -393,6 +408,7 @@ export const useApp = create<AppState>((set, get) => ({
     const settings = { ...cur, ...p };
     set({ settings });
     if (p.appearance || p.theme) applyAppearance(settings.appearance, settings.theme);
+    if (p.language) applyLanguage(settings.language);
     if (p.logging?.level) logger.setLevel(p.logging.level);
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = setTimeout(() => void ipc.saveSettings(get().settings), 300);

@@ -74,6 +74,9 @@ export interface GenState {
   progress?: number;
   message?: string;
   toolCalls: number;
+  /** Live token counter for this run (input + output, as reported by the agent). */
+  tokensIn?: number;
+  tokensOut?: number;
   checkpoint?: number;
   costUsd?: number;
 }

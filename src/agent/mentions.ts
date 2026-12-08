@@ -4,7 +4,7 @@
  * routing block below so the agent reaches for the right skills and tools itself.
  */
 
-export type MentionId = "visualz" | "soundz" | "animatorz" | "modelz" | "roblox" | "codz" | "designz" | "mapz" | "web";
+export type MentionId = "visualz" | "soundz" | "animatorz" | "modelz" | "roblox" | "designz" | "mapz" | "web";
 
 export interface MentionDef {
   id: MentionId;
@@ -49,14 +49,7 @@ export const MENTIONS: MentionDef[] = [
     label: "Roblox Studio",
     hint: "The connected place, scripts and tests",
     skill: "creatorz-roblox-studio",
-    route: "work inside the connected Roblox Studio place with the studio_* tools, read creatorz-roblox-studio and creatorz-roblox-scripting first.",
-  },
-  {
-    id: "codz",
-    label: "Codz",
-    hint: "Luau architecture, modules, gameplay",
-    skill: "creatorz-lua-development",
-    route: "treat this as a Luau engineering task: read creatorz-lua-development, then write into the place with studio_write_script (never files), and test with studio_playtest before answering.",
+    route: "work inside the connected Roblox Studio place with the studio_* tools; read creatorz-roblox-studio and creatorz-roblox-scripting first, then the matching creatorz-roblox-* skill for remotes, DataStore, physics, UI or testing.",
   },
   {
     id: "designz",
@@ -70,7 +63,7 @@ export const MENTIONS: MentionDef[] = [
     label: "Mapz",
     hint: "Terrain, biomes, complete maps",
     skill: "creatorz-mapz",
-    route: "generate the terrain with mapz_generate, run the returned Luau with studio_run_luau, then build the gameplay layer (spawns, boundaries, props, lighting) and play test the map.",
+    route: "build the terrain with mapz_build (use mapz_generate only when you need the source), then build the gameplay layer (spawns, boundaries, landmarks, lighting) and play test the map.",
   },
   {
     id: "web",

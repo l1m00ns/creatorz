@@ -12,13 +12,14 @@
       {
         "label": "setup",
         "title": "Creatorz Setup",
-        "width": 780,
-        "height": 600,
-        "minWidth": 720,
-        "minHeight": 560,
+        "width": 900,
+        "height": 660,
+        "minWidth": 760,
+        "minHeight": 600,
         "center": true,
         "resizable": false,
-        "decorations": true,
+        "decorations": false,
+        "shadow": true,
         "maximizable": false
       }
     ],

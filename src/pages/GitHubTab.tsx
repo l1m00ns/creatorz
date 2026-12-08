@@ -8,7 +8,7 @@ import { useDesignz } from "../store/designz";
 import { designzJson } from "../engine/designzExport";
 import { ipc, type GitHubDeviceStart, type GitHubRepo, type GitHubUser } from "../lib/ipc";
 import { CURRENT_VERSION } from "../data/patchNotes";
-import { isNewer, useUpdates } from "../store/updates";
+import { isNewer, updateAsset, useUpdates } from "../store/updates";
 import { Button, Field, Input, Switch } from "../components/ui";
 
 function Section({ icon, title, description, children }: { icon: ReactNode; title: string; description?: string; children: ReactNode }) {
@@ -134,12 +134,12 @@ export function GitHubTab() {
     const design = useDesignz.getState().nodes;
     const files = [
       {
-        path: `creatorz/${slug}.creatorz`,
+        path: `creatorz/${slug}.crz`,
         content: JSON.stringify(serializeProject(doc.project)),
       },
       {
         path: `creatorz/${slug}.md`,
-        content: `# ${doc.project.meta.name}\n\nExported from Creatorz ${CURRENT_VERSION} on ${date}.\n\n- Studio: ${doc.project.settings.studio ?? "model"}\n- Parts: ${doc.project.parts.length}\n- Animations: ${doc.project.animations.length}\n- Format: Creatorz project (reopen it in Creatorz, or inspect it as JSON)\n`,
+        content: `# ${doc.project.meta.name}\n\nExported from Creatorz ${CURRENT_VERSION} on ${date}.\n\n- Studio: ${doc.project.settings.studio ?? "model"}\n- Parts: ${doc.project.parts.length}\n- Animations: ${doc.project.animations.length}\n- Format: Creatorz project (.crz, reopen it in Creatorz, or inspect it as JSON)\n`,
       },
     ];
     if (design.length) files.push({ path: `creatorz/designz-${slug}.json`, content: designzJson(design) });
@@ -234,16 +234,16 @@ export function GitHubTab() {
         </Section>
       )}
 
-      <Section icon={<RefreshCw className="size-4" />} title="Updates" description={`This build is ${CURRENT_VERSION}. The updater reads the latest GitHub release.`}>
+      <Section icon={<RefreshCw className="size-4" />} title="Updates" description={`This build is ${CURRENT_VERSION}. The updater reads the latest GitHub release and picks its MSI installer — never the custom setup.`}>
         <Row label="Release repository" hint="owner/repository — public or private releases" stack>
-          <Input value={settings.updates.repo} onChange={(e) => update({ updates: { ...settings.updates, repo: e.target.value.trim() } })} placeholder="creatorz-app/releases" className="font-mono text-[12px]" />
+          <Input value={settings.updates.repo} onChange={(e) => update({ updates: { ...settings.updates, repo: e.target.value.trim() } })} placeholder="l1m00ns/creatorz-update" className="font-mono text-[12px]" />
         </Row>
         <Row label="Check on start" hint="One request per launch, at most once every six hours.">
           <Switch checked={settings.updates.checkOnStart} onChange={(v) => update({ updates: { ...settings.updates, checkOnStart: v } })} />
         </Row>
         <Row label="Latest release" hint={updates.error ?? (updates.release ? `${updates.release.tag} is available` : "No newer release found")}>
           <div className="flex items-center gap-2">
-            {updates.release && <Button size="sm" variant="secondary" icon={<ArrowUpRight className="size-3.5" />} onClick={() => void ipc.openUrl(updates.release!.url)}>Download</Button>}
+            {updates.release && <Button size="sm" variant="secondary" icon={<ArrowUpRight className="size-3.5" />} onClick={() => void ipc.openUrl(updateAsset(updates.release!)?.browser_download_url ?? updates.release!.url)}>Download MSI</Button>}
             <Button
               size="sm"
               variant="ghost"

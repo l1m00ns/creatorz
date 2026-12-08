@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Core window and event access for the installer.",
   "windows": ["setup"],
-  "permissions": ["core:default"]
+  "permissions": ["core:default", "core:window:allow-start-dragging"]
 }

@@ -297,6 +297,13 @@ pub async fn github_push_files(
 }
 
 #[derive(Serialize)]
+pub struct ReleaseAsset {
+    name: String,
+    browser_download_url: String,
+    size: u64,
+}
+
+#[derive(Serialize)]
 pub struct ReleaseInfo {
     tag: String,
     name: String,
@@ -304,6 +311,7 @@ pub struct ReleaseInfo {
     body: String,
     published_at: Option<String>,
     prerelease: bool,
+    assets: Vec<ReleaseAsset>,
 }
 
 /// Latest published release of a repo, for the update banner. Public endpoint, no token needed.
@@ -325,6 +333,20 @@ pub async fn github_latest_release(owner: String, repo: String) -> Result<Releas
             return Err(format!("GitHub: {}", error_message(&body)));
         }
         let v: serde_json::Value = serde_json::from_str(&body).map_err(|e| e.to_string())?;
+        let assets = v["assets"]
+            .as_array()
+            .map(|list| {
+                list.iter()
+                    .filter_map(|a| {
+                        Some(ReleaseAsset {
+                            name: a["name"].as_str()?.to_string(),
+                            browser_download_url: a["browser_download_url"].as_str()?.to_string(),
+                            size: a["size"].as_u64().unwrap_or(0),
+                        })
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
         Ok(ReleaseInfo {
             tag: v["tag_name"].as_str().unwrap_or_default().to_string(),
             name: v["name"].as_str().unwrap_or("Release").to_string(),
@@ -332,6 +354,7 @@ pub async fn github_latest_release(owner: String, repo: String) -> Result<Releas
             body: v["body"].as_str().unwrap_or_default().to_string(),
             published_at: v["published_at"].as_str().map(str::to_string),
             prerelease: v["prerelease"].as_bool().unwrap_or(false),
+            assets,
         })
     })
     .await

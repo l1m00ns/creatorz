@@ -12,6 +12,8 @@ import { logger } from "../lib/logger";
 
 export interface Account {
   provider: "discord";
+  /** Discord application used for this session */
+  clientId: string;
   id: string;
   username: string;
   displayName: string;
@@ -25,13 +27,17 @@ export interface Account {
 const ACCOUNT_KEY = "creatorz.account.v1";
 const GUEST_KEY = "creatorz.guest.v1";
 const CLIENT_KEY = "creatorz.discord.clientId";
+/** Creatorz's Discord application. Replace it in Settings → Account to use your own. */
+export const DEFAULT_DISCORD_CLIENT_ID = "1524777915647000726";
+/** Must match the redirect registered in the Discord Developer Portal exactly. */
+export const DISCORD_REDIRECT_URI = "http://127.0.0.1:53134/callback";
 
 function readAccount(): Account | null {
   try {
     const raw = localStorage.getItem(ACCOUNT_KEY);
     if (!raw) return null;
     const a = JSON.parse(raw) as Account;
-    return a?.id && a?.accessToken ? a : null;
+    return a?.id && a?.accessToken ? { ...a, clientId: a.clientId || DEFAULT_DISCORD_CLIENT_ID } : null;
   } catch {
     return null;
   }
@@ -87,9 +93,9 @@ export const useAuth = create<AuthState>((set, get) => ({
   guest: readGuest(),
   clientId: (() => {
     try {
-      return localStorage.getItem(CLIENT_KEY) ?? "";
+      return localStorage.getItem(CLIENT_KEY) || DEFAULT_DISCORD_CLIENT_ID;
     } catch {
-      return "";
+      return DEFAULT_DISCORD_CLIENT_ID;
     }
   })(),
   status: "idle",
@@ -113,7 +119,7 @@ export const useAuth = create<AuthState>((set, get) => ({
   },
 
   signIn: async (clientId) => {
-    const id = (clientId ?? get().clientId).trim();
+    const id = (clientId ?? get().clientId).trim() || DEFAULT_DISCORD_CLIENT_ID;
     if (!id) {
       set({ status: "error", error: "Add your Discord application Client ID first." });
       return null;
@@ -125,6 +131,7 @@ export const useAuth = create<AuthState>((set, get) => ({
       if (!p.id || !p.token) throw new Error("Discord did not return an account.");
       const account: Account = {
         provider: "discord",
+        clientId: id,
         id: p.id,
         username: p.username ?? "discord",
         displayName: p.globalName || p.username || "Discord user",
@@ -152,7 +159,8 @@ export const useAuth = create<AuthState>((set, get) => ({
   },
 
   signOut: async () => {
-    const token = get().account?.accessToken;
+    const account = get().account;
+    const token = account?.accessToken;
     persist(null);
     set({ account: null, guest: false, status: "idle", error: null });
     try {
@@ -160,7 +168,7 @@ export const useAuth = create<AuthState>((set, get) => ({
     } catch {
       /* ignore */
     }
-    if (token) await ipc.discordLogout(token);
+    if (token) await ipc.discordLogout(token, account?.clientId || get().clientId);
     logger.info("auth", "Signed out");
   },
 

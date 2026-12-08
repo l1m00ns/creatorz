@@ -7,7 +7,7 @@ import {
 import { useApp, ACCENTS, THEMES, type AccentId, type AgentChoice, type Settings as S, type ThemeId } from "../store/app";
 import { useCatalog, modelsOf } from "../providers/catalog";
 import { useQuota } from "../store/quota";
-import { useAuth, avatarUrl } from "../store/auth";
+import { useAuth, avatarUrl, DISCORD_REDIRECT_URI } from "../store/auth";
 import { useDevTools } from "../components/DevTools";
 import { ipc, isTauri } from "../lib/ipc";
 import { GitHubTab } from "./GitHubTab";
@@ -15,6 +15,7 @@ import { SIZES } from "../agent/prompts";
 import { agentLabel } from "../agent/runner";
 import { AgentLogo } from "../components/ProviderLogo";
 import { LocalModelField } from "../components/ModelPicker";
+import { LanguagePicker } from "../components/LanguagePicker";
 import { Button, Field, Input, Select, Switch, Textarea } from "../components/ui";
 import { LogoMark, Wordmark } from "../components/Logo";
 import { cn } from "../lib/utils";
@@ -138,6 +139,19 @@ export function Settings() {
                     <LocalModelField agent={id} />
                   </Row>
                 ))}
+                <Row label="Claude Code permission mode" hint="Auto accepts Creatorz tool calls without prompting. Change it if you want Claude Code to ask, plan, or accept file edits instead.">
+                  <Select
+                    value={settings.claude.permissionMode ?? "auto"}
+                    onChange={(e) => sub("claude", { permissionMode: e.target.value as S["claude"]["permissionMode"] })}
+                    className="w-52"
+                  >
+                    <option value="auto">Auto · no prompts (default)</option>
+                    <option value="default">Ask every time</option>
+                    <option value="acceptEdits">Auto-accept edits</option>
+                    <option value="plan">Plan only</option>
+                    <option value="bypassPermissions">Bypass permissions</option>
+                  </Select>
+                </Row>
               </Section>
 
               <Section icon={<ShieldCheck className="size-4" />} title="Fallback model" description="Used once when the chosen model is unavailable or fails before finishing.">
@@ -162,6 +176,11 @@ export function Settings() {
 
           {tab === "appearance" && (
             <>
+              <Section icon={<Globe className="size-4" />} title="Language" description="Chosen at first start. The agent replies in this language; change it anytime.">
+                <div className="px-5 py-4">
+                  <LanguagePicker value={settings.language} onChange={(language) => update({ language })} />
+                </div>
+              </Section>
               <Section icon={<Palette className="size-4" />} title="Theme" description="The whole surface scale, not just the accent.">
                 <div className="grid grid-cols-2 gap-2 px-5 py-4">
                   {(Object.keys(THEMES) as ThemeId[]).map((id) => {
@@ -390,11 +409,12 @@ export function Settings() {
                 <Row label="Allow agents to search the web" hint="Off by default. The globe button in the composer overrides it per run.">
                   <Switch checked={settings.webSearch.enabled} onChange={(v) => sub("webSearch", { enabled: v })} />
                 </Row>
-                <Row label="Image source" hint="Openverse indexes CC-licensed images; Wikimedia is the fallback.">
+                <Row label="Image source" hint="Auto prefers Google when configured, then Openverse's CC index, then Wikimedia Commons.">
                   <Select value={settings.webSearch.provider} onChange={(e) => sub("webSearch", { provider: e.target.value as S["webSearch"]["provider"] })} className="w-44">
+                    <option value="auto">Auto</option>
+                    <option value="google">Google Images</option>
                     <option value="openverse">Openverse</option>
                     <option value="wikimedia">Wikimedia Commons</option>
-                    <option value="duckduckgo">DuckDuckGo text</option>
                   </Select>
                 </Row>
               </Section>
@@ -433,7 +453,7 @@ function AccountTab() {
             </p>
             {error && <div className="rounded-lg bg-err/10 px-3 py-2 text-[11.5px] text-err">{error}</div>}
             <div className="flex items-end gap-2">
-              <Field label="Discord Client ID" hint="From the Discord Developer Portal → OAuth2." className="flex-1">
+              <Field label="Discord Client ID" hint="Preconfigured for Creatorz; replace it only for your own Discord application." className="flex-1">
                 <Input value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder="1234567890123456789" className="font-mono text-[12px]" />
               </Field>
               <Button variant="primary" size="md" loading={status === "signing"} onClick={() => void signIn()}>
@@ -444,6 +464,9 @@ function AccountTab() {
               Open the Discord Developer Portal
             </button>
           </div>
+          <Row label="Redirect URI" hint="Register this exact URL in Discord → OAuth2 → Redirects, and enable Public Client. The Client Secret is never used." stack>
+            <code className="selectable break-all rounded-lg bg-white/[0.03] px-3 py-2 font-mono text-[11px] text-fg-2">{DISCORD_REDIRECT_URI}</code>
+          </Row>
         </Section>
         <Section icon={<ShieldCheck className="size-4" />} title="Privacy">
           <div className="px-5 py-4 text-[12px] leading-relaxed text-fg-3">
@@ -487,6 +510,12 @@ function AccountTab() {
       <Section icon={<KeyRound className="size-4" />} title="Application">
         <Row label="Discord Client ID" hint="Change it to sign in through your own Discord application." stack>
           <Input value={clientId} onChange={(e) => setClientId(e.target.value)} className="font-mono text-[12px]" />
+        </Row>
+        <Row label="Redirect URI" hint="Must match the Discord portal exactly." stack>
+          <code className="selectable break-all rounded-lg bg-white/[0.03] px-3 py-2 font-mono text-[11px] text-fg-2">{DISCORD_REDIRECT_URI}</code>
+        </Row>
+        <Row label="Client Secret" hint="Not needed and never embedded: the app uses a public client with PKCE.">
+          <span className="text-[11.5px] text-fg-4">not stored</span>
         </Row>
       </Section>
     </>
@@ -657,6 +686,20 @@ function GenerationTab() {
         <Row label="Enable by default" hint="Agents may call web_search and search_images to look up real references.">
           <Switch checked={settings.webSearch.enabled} onChange={(v) => sub("webSearch", { enabled: v })} />
         </Row>
+        <Row label="Image source" hint="Auto uses Google when its key is set, then Openverse, then Wikimedia. Openverse and Wikimedia are CC-licensed; Google results need a rights check.">
+          <Select value={settings.webSearch.provider} onChange={(e) => sub("webSearch", { provider: e.target.value as S["webSearch"]["provider"] })} className="w-44">
+            <option value="auto">Auto</option>
+            <option value="google">Google Images</option>
+            <option value="openverse">Openverse</option>
+            <option value="wikimedia">Wikimedia Commons</option>
+          </Select>
+        </Row>
+        <Row label="Google API key" hint="Programmable Search JSON API key. Stored locally and used by web_search and search_images." stack>
+          <Input type="password" value={settings.webSearch.googleKey} onChange={(e) => sub("webSearch", { googleKey: e.target.value })} placeholder="AIza…" className="font-mono text-[12px]" />
+        </Row>
+        <Row label="Google search engine ID (CX)" hint="Create a search engine at programmablesearchengine.google.com; paste its CX." stack>
+          <Input value={settings.webSearch.googleCx} onChange={(e) => sub("webSearch", { googleCx: e.target.value })} placeholder="Enter the CX" className="font-mono text-[12px]" />
+        </Row>
         <Row label="Images per search" hint="Passed to vision models, so cost grows with this number.">
           <Input type="number" min={1} max={8} value={settings.webSearch.maxImages} onChange={(e) => sub("webSearch", { maxImages: Math.min(8, Math.max(1, Number(e.target.value) || 4)) })} className="w-20 font-mono" />
         </Row>
@@ -747,7 +790,7 @@ function DataTab({ paths, bridgePort, setView }: { paths: { projects: string; ex
         <button onClick={() => setView("patchNotes")} className="group flex items-center justify-between px-5 py-4 text-left transition-colors hover:bg-white/[0.02]">
           <div>
             <div className="text-[13px] font-medium text-fg">What's new in 1.4</div>
-            <div className="text-[12px] text-fg-3">Themes, Codz, Designz, GitHub, updates and the full change log.</div>
+            <div className="text-[12px] text-fg-3">Themes, Mapz 3D, Designz, GitHub, updates and the full change log.</div>
           </div>
           <ArrowRight className="size-4 text-fg-4 group-hover:text-fg" />
         </button>

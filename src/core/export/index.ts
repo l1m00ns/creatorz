@@ -29,7 +29,8 @@ export const FORMATS: FormatInfo[] = [
   { id: "ply", label: "PLY (vertex colors)", ext: "ply", group: "3D mesh", defaultScale: 0.1, description: "Binary PLY with per-vertex colors." },
   { id: "vox", label: "MagicaVoxel (.vox)", ext: "vox", group: "Voxel", defaultScale: 1, description: "Edit further in MagicaVoxel / Goxel (max 256³, 255 colors)." },
   { id: "png", label: "PNG render", ext: "png", group: "Other", defaultScale: 1, description: "High-resolution transparent render of the current view angle (iso)." },
-  { id: "creatorz", label: "Creatorz project", ext: "creatorz", group: "Other", animations: true, defaultScale: 1, description: "Full project (parts, pivots, animations) to reopen or share." },
+  { id: "webm", label: "Showcase video (.webm)", ext: "webm", group: "Other", animations: true, defaultScale: 1, description: "Automatic 1280×720 tour: title, every animation with its effects, end card. Ready to send to friends." },
+  { id: "creatorz", label: "Creatorz project (.crz)", ext: "crz", group: "Other", animations: true, defaultScale: 1, description: "Full project (parts, pivots, animations, sounds and effects) in one .crz file to reopen or share." },
 ];
 
 export function exportProject(
@@ -61,8 +62,10 @@ export function exportProject(
     case "lua":
       return buildLua(project, opts);
     case "creatorz":
-      return [{ name: `${safeFileName(project.meta.name)}.creatorz`, data: JSON.stringify(serializeProject(project)), mime: "application/json" }];
+      return [{ name: `${safeFileName(project.meta.name)}.crz`, data: JSON.stringify(serializeProject(project)), mime: "application/json" }];
     case "png":
       throw new Error("PNG export is handled by the renderer");
+    case "webm":
+      throw new Error("Video export is handled by the showcase recorder");
   }
 }

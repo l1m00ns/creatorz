@@ -796,6 +796,7 @@ export function AIPanel({ doc }: { doc: ProjectDoc }) {
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const running = doc.gen.status === "running";
+  const fmtTokens = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1)}M` : n >= 1000 ? `${(n / 1000).toFixed(n >= 10_000 ? 0 : 1)}k` : String(n));
   const now = useNow(running);
   const studio = studioOf(doc.project);
   const empty = studioEmpty(doc, studio);
@@ -864,7 +865,7 @@ export function AIPanel({ doc }: { doc: ProjectDoc }) {
   const waiting = doc.activity.some((a) => a.kind === "questions" && a.status === "pending");
 
   return (
-    <div className="flex h-full min-h-0 flex-col">
+    <div data-cz-chat className="flex h-full min-h-0 flex-col">
       <div className="relative flex h-12 shrink-0 items-center gap-2 border-b border-line pl-3.5 pr-2">
         <div className="min-w-0 flex-1">
           <div className="truncate text-[13px] font-semibold tracking-[-0.015em] text-fg">{title}</div>
@@ -971,6 +972,9 @@ export function AIPanel({ doc }: { doc: ProjectDoc }) {
               </motion.span>
             </AnimatePresence>
             <span className="shrink-0 font-mono text-[10.5px] tabular-nums text-fg-4">
+              {(doc.gen.tokensIn || doc.gen.tokensOut) ? (
+                <span title="Live tokens: input / output">↑{fmtTokens(doc.gen.tokensIn ?? 0)} ↓{fmtTokens(doc.gen.tokensOut ?? 0)} tok · </span>
+              ) : null}
               <Ticker value={doc.gen.toolCalls} /> · {fmtDuration(now - (doc.gen.startedAt ?? now))}
             </span>
           </div>
@@ -1052,7 +1056,7 @@ export function AIPanel({ doc }: { doc: ProjectDoc }) {
             className="bg-transparent px-3 pt-2.5 shadow-none hover:shadow-none focus:bg-transparent focus:shadow-none"
           />
           <div className="flex items-center gap-1 px-1.5 pb-1.5">
-            <Tip content="Call a studio · @visualz, @soundz, @codz, @designz…">
+            <Tip content="Call a studio · @visualz, @soundz, @roblox, @designz…">
               <button
                 onClick={() => {
                   const base = prompt && !/\s$/.test(prompt) ? `${prompt} ` : prompt;

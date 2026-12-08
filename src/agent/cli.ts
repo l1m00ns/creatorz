@@ -120,6 +120,14 @@ export function handleCodexEvent(doc: ProjectDoc, st: CliRunState, ev: any) {
     doc.log({ kind: "system", level: "error", text: `Codex: ${st.lastError}` });
     return;
   }
+  // Claude reports usage on assistant messages; Codex reports the cumulative turn usage at the end.
+  const usage = ev.usage ?? ev.message?.usage;
+  if (usage) {
+    const tin = Number(usage.input_tokens ?? 0);
+    const tout = Number(usage.output_tokens ?? 0);
+    if (type === "turn.completed" || type === "result") doc.gen = { ...doc.gen, tokensIn: tin, tokensOut: tout };
+    else doc.gen = { ...doc.gen, tokensIn: (doc.gen.tokensIn ?? 0) + tin, tokensOut: (doc.gen.tokensOut ?? 0) + tout };
+  }
   if (type === "turn.completed") {
     st.resultSeen = true;
     const u = ev.usage;

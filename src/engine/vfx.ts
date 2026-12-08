@@ -1379,13 +1379,13 @@ export function effectBounds(def: EffectDef) {
   return { center: box.getCenter(new THREE.Vector3()), radius: Math.max(1.5, box.getSize(new THREE.Vector3()).length() / 2) };
 }
 
-export function bloomChain(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Camera, size: number) {
-  const target = new THREE.WebGLRenderTarget(size, size, { type: THREE.HalfFloatType, samples: 2 });
+export function bloomChain(r: THREE.WebGLRenderer, scene: THREE.Scene, cam: THREE.Camera, size: number, height = size) {
+  const target = new THREE.WebGLRenderTarget(size, height, { type: THREE.HalfFloatType, samples: 2 });
   const composer = new EffectComposer(r, target);
   composer.setPixelRatio(1);
-  composer.setSize(size, size);
+  composer.setSize(size, height);
   composer.addPass(new RenderPass(scene, cam));
-  composer.addPass(new UnrealBloomPass(new THREE.Vector2(size, size), 0.55, 0.45, 1.0));
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(size, height), 0.55, 0.45, 1.0));
   composer.addPass(new OutputPass());
   return composer;
 }
