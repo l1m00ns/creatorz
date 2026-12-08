@@ -56,6 +56,14 @@ const ITEM: Schema = {
 export const STUDIO_TOOLS: ToolDef[] = [
   rpcTool("studio_info", "Studio status", "State of the connected Studio: place, edit or test mode, selection, camera. Call it first.", "info", obj({})),
   rpcTool(
+    "studio_tree",
+    "Full place tree",
+    "The whole instance hierarchy in one call: every part, folder, model, script and GUI, with paths and classes. Start here to understand a place. Prefer depth 4-8 on huge places and raise `path` to drill down.",
+    "explore",
+    obj({ path: str(PATH), depth: int("Levels to open (default 6, max 12)", { minimum: 1, maximum: 12 }), class: str("Keep only this class, and containers"), max: int("Node limit (default 1200, max 3000)", { maximum: 3000 }) }),
+    { summarize: (a: any) => a.path ?? "whole place" },
+  ),
+  rpcTool(
     "studio_explore",
     "Explore place",
     "The instance tree, as path, class and child count. Without a path, every main service. Raise depth carefully: a place can hold many thousands of instances.",

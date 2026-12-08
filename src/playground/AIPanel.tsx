@@ -3,9 +3,11 @@ import Markdown from "react-markdown";
 import { AnimatePresence, motion } from "motion/react";
 import remarkGfm from "remark-gfm";
 import {
+  AtSign,
   AudioWaveform,
   Blocks,
   Flame,
+  Globe,
   ArrowUp,
   Bone,
   Box,
@@ -16,6 +18,7 @@ import {
   CircleAlert,
   CircleCheck,
   Clapperboard,
+  LayoutTemplate,
   Download,
   Eye,
   Flag,
@@ -43,6 +46,12 @@ import { useApp } from "../store/app";
 import { useEditor } from "../store/editor";
 import { useHistory } from "../store/history";
 import { startGeneration, cancelGeneration } from "../agent/runner";
+import { enhancePrompt, missingDimensions } from "../agent/enhance";
+import { useAnnotations } from "../store/annotations";
+import { MENTIONS } from "../agent/mentions";
+import { estimatePrompt } from "../store/quota";
+import { getProvider } from "../providers/catalog";
+import { toast } from "sonner";
 import { TOOL_MAP } from "../engine/tools";
 import { assetEmpty, modeOf, studioOf } from "../core/project";
 import type { Studio } from "../core/types";
@@ -65,6 +74,7 @@ const CAT_ICON: Record<string, typeof Box> = {
   audio: AudioWaveform,
   vfx: Flame,
   studio: Blocks,
+  design: LayoutTemplate,
   paint: Brush,
   modify: Wand2,
   parts: Bone,
@@ -780,6 +790,9 @@ export function AIPanel({ doc }: { doc: ProjectDoc }) {
   const [prompt, setPrompt] = useState("");
   const [lightbox, setLightbox] = useState<string | null>(null);
   const [expandAll, setExpandAll] = useState(false);
+  const [mentionAt, setMentionAt] = useState<{ start: number; q: string } | null>(null);
+  const [mentionIdx, setMentionIdx] = useState(0);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const running = doc.gen.status === "running";
@@ -790,6 +803,14 @@ export function AIPanel({ doc }: { doc: ProjectDoc }) {
   const copy = STUDIO_COPY[studio];
   const gen = settings.generation;
   const assetMode = modeOf(doc.project);
+  const pendingNotes = useAnnotations((s) => s.pending);
+  const removeNote = useAnnotations((s) => s.remove);
+  const estimate = useMemo(() => {
+    const notes = pendingNotes.length ? `\n${pendingNotes.map((n) => n.note).join("\n")}` : "";
+    const agent = settings.agent;
+    const price = agent.kind === "api" ? getProvider(agent.provider)?.models.find((m) => m.id === agent.model)?.cost : undefined;
+    return estimatePrompt(prompt + notes, { skillCount: settings.economy.enabled ? 8 : 22, contextChars: 1200, price });
+  }, [prompt, pendingNotes, settings.economy.enabled, settings.agent]);
 
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -797,11 +818,43 @@ export function AIPanel({ doc }: { doc: ProjectDoc }) {
   });
 
   const submit = () => {
-    const p = prompt.trim();
+    let p = prompt.trim();
     if (!p || running) return;
+    if (settings.prompt.autoEnhance) p = enhancePrompt(p, { style: settings.prompt.style, mode: assetMode, studio, size: gen.size, animate: gen.animate }).text;
     setPrompt("");
     stick.current = true;
     void startGeneration(doc, { prompt: p, mode, size: gen.size, animate: gen.animate, review: gen.autoReview, askQuestions: gen.askQuestions }).catch(() => undefined);
+  };
+
+  const mentionList = useMemo(
+    () => MENTIONS.filter((m) => !mentionAt?.q || m.id.startsWith(mentionAt.q) || m.label.toLowerCase().startsWith(mentionAt.q)),
+    [mentionAt?.q],
+  );
+
+  const onPromptChange = (value: string) => {
+    setPrompt(value);
+    const m = /(?:^|\s)@([a-zA-Z]*)$/.exec(value);
+    setMentionAt(m ? { start: value.length - m[1].length - 1, q: m[1].toLowerCase() } : null);
+    setMentionIdx(0);
+  };
+
+  const insertMention = (id: string) => {
+    if (!mentionAt) return;
+    const before = prompt.slice(0, mentionAt.start);
+    const after = prompt.slice(mentionAt.start + 1 + mentionAt.q.length);
+    setPrompt(`${before}@${id} ${after}`);
+    setMentionAt(null);
+    requestAnimationFrame(() => textareaRef.current?.focus());
+  };
+
+  const enhance = () => {
+    const r = enhancePrompt(prompt, { style: settings.prompt.style, mode: assetMode, studio, size: gen.size, animate: gen.animate });
+    if (!r.text) return;
+    setPrompt(r.text);
+    const gaps = missingDimensions(prompt, { studio, animate: gen.animate, mode: assetMode });
+    toast.success(r.added.length ? "Brief enhanced" : "Nothing missing", {
+      description: r.added.length ? `Filled: ${r.added.join(", ")} · ${r.before} → ${r.after} tokens` : `Already covers ${gaps.length ? gaps.join(", ") : "every dimension"}.`,
+    });
   };
 
   const blocks = useMemo(() => buildBlocks(doc.activity), [doc.activity, doc.rev]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -922,11 +975,73 @@ export function AIPanel({ doc }: { doc: ProjectDoc }) {
             </span>
           </div>
         </Collapse>
-        <div className="rounded-lg bg-white/[0.035] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)] transition-shadow focus-within:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.2)]">
+        <div className="relative rounded-lg bg-white/[0.035] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)] transition-shadow focus-within:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.2)]">
+          <AnimatePresence>
+            {mentionAt && mentionList.length > 0 && (
+              <motion.div
+                initial={{ opacity: 0, y: 6, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: 4, scale: 0.985 }}
+                transition={{ duration: 0.15, ease: EASE }}
+                className="absolute bottom-[calc(100%+6px)] left-2 z-30 w-[300px] overflow-hidden rounded-xl bg-panel-2 p-1 shadow-pop"
+              >
+                <div className="px-2 pb-1 pt-1 text-[9.5px] font-semibold uppercase tracking-[0.08em] text-fg-4">Call a studio</div>
+                {mentionList.map((m, i) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={() => insertMention(m.id)}
+                    onMouseEnter={() => setMentionIdx(i)}
+                    className={cn("flex w-full items-start gap-2 rounded-lg px-2 py-1.5 text-left transition-colors", i === mentionIdx ? "bg-white/[0.07]" : "hover:bg-white/[0.04]")}
+                  >
+                    <span className="mt-px font-mono text-[11px] text-accent">@{m.id}</span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[11.5px] font-medium text-fg">{m.label}</span>
+                      <span className="block truncate text-[10.5px] text-fg-4">{m.hint}</span>
+                    </span>
+                  </button>
+                ))}
+              </motion.div>
+            )}
+          </AnimatePresence>
+          {pendingNotes.length > 0 && (
+            <div className="flex flex-wrap gap-1 px-2 pt-2">
+              {pendingNotes.map((n) => (
+                <span key={n.id} className="group flex max-w-full items-center gap-1 rounded-md bg-accent/12 py-0.5 pl-1.5 pr-1 text-[10.5px] text-accent">
+                  <span className="max-w-[180px] truncate" title={`${n.note}\n\n“${n.quote}”`}>
+                    {n.note}
+                  </span>
+                  <button onClick={() => removeNote(n.id)} className="grid size-3.5 place-items-center rounded hover:bg-white/10" aria-label="Remove note">
+                    <X className="size-2.5" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
           <Textarea
+            ref={textareaRef}
             value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
+            onChange={(e) => onPromptChange(e.target.value)}
+            onBlur={() => setTimeout(() => setMentionAt(null), 120)}
             onKeyDown={(e) => {
+              if (mentionAt && mentionList.length) {
+                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                  e.preventDefault();
+                  setMentionIdx((i) => (i + (e.key === "ArrowDown" ? 1 : mentionList.length - 1)) % mentionList.length);
+                  return;
+                }
+                if (e.key === "Enter" || e.key === "Tab") {
+                  e.preventDefault();
+                  insertMention(mentionList[Math.min(mentionIdx, mentionList.length - 1)].id);
+                  return;
+                }
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  setMentionAt(null);
+                  return;
+                }
+              }
               if (e.key === "Enter" && (e.ctrlKey || e.metaKey || !e.shiftKey)) {
                 e.preventDefault();
                 submit();
@@ -937,6 +1052,19 @@ export function AIPanel({ doc }: { doc: ProjectDoc }) {
             className="bg-transparent px-3 pt-2.5 shadow-none hover:shadow-none focus:bg-transparent focus:shadow-none"
           />
           <div className="flex items-center gap-1 px-1.5 pb-1.5">
+            <Tip content="Call a studio · @visualz, @soundz, @codz, @designz…">
+              <button
+                onClick={() => {
+                  const base = prompt && !/\s$/.test(prompt) ? `${prompt} ` : prompt;
+                  onPromptChange(`${base}@`);
+                  textareaRef.current?.focus();
+                }}
+                className={cn("grid size-7 place-items-center rounded-lg transition-colors", mentionAt ? "bg-white/[0.09] text-fg" : "text-fg-4 hover:bg-white/[0.06] hover:text-fg")}
+                aria-label="Call a studio"
+              >
+                <AtSign className="size-3.5" />
+              </button>
+            </Tip>
             {mode === "create" && studio === "model" && (
               <>
                 <ModePicker
@@ -981,6 +1109,28 @@ export function AIPanel({ doc }: { doc: ProjectDoc }) {
                 <MessageCircleQuestion className="size-3.5" />
               </button>
             </Tip>
+            <Tip content={settings.webSearch.enabled ? "Web research: on (agents can look up references)" : "Web research: off (click to let agents find reference images)"}>
+              <button
+                onClick={() => update({ webSearch: { ...settings.webSearch, enabled: !settings.webSearch.enabled } })}
+                className={cn("grid size-7 place-items-center rounded-lg transition-colors", settings.webSearch.enabled ? "bg-white/[0.09] text-fg" : "text-fg-4 hover:bg-white/[0.06] hover:text-fg")}
+                aria-label="Toggle web research"
+              >
+                <Globe className="size-3.5" />
+              </button>
+            </Tip>
+            <Tip content={settings.prompt.autoEnhance ? "Enhance the brief · auto on" : "Enhance the brief (local, no tokens)"}>
+              <button
+                onClick={enhance}
+                disabled={!prompt.trim() || running}
+                className={cn(
+                  "grid size-7 place-items-center rounded-lg transition-colors disabled:opacity-30",
+                  settings.prompt.autoEnhance ? "bg-white/[0.09] text-fg" : "text-fg-4 hover:bg-white/[0.06] hover:text-fg",
+                )}
+                aria-label="Enhance prompt"
+              >
+                <Wand2 className="size-3.5" />
+              </button>
+            </Tip>
             <div className="flex-1" />
             <AnimatePresence mode="popLayout" initial={false}>
               {running ? (
@@ -1013,7 +1163,14 @@ export function AIPanel({ doc }: { doc: ProjectDoc }) {
         </div>
         <div className="mt-2 flex items-center justify-between gap-2">
           <ModelPicker side="top" variant="ghost" />
-          <span className="shrink-0 text-[10.5px] text-fg-4">{modKey}+K commands</span>
+          <Tip content={estimate.advice.join(" ")}>
+            <span className={cn("shrink-0 cursor-default font-mono text-[10px] tabular-nums", (estimate.shareOfDaily ?? 0) > 0.5 ? "text-warn" : "text-fg-4")}>
+              ≈{estimate.total >= 1000 ? `${(estimate.total / 1000).toFixed(1)}k` : estimate.total} tok
+              {estimate.cost > 0.0001 ? ` · $${estimate.cost.toFixed(3)}` : ""}
+              {estimate.shareOfDaily !== null ? ` · ${Math.min(999, Math.round(estimate.shareOfDaily * 100))}%` : ""}
+            </span>
+          </Tip>
+          <span className="shrink-0 text-[10.5px] text-fg-4"><span className="text-fg-3">@</span> studios · {modKey}+K</span>
         </div>
       </div>
 

@@ -9,6 +9,9 @@ import { buildInstructions, buildTaskPrompt, type TaskOptions } from "./prompts"
 import { handleClaudeEvent, handleCodexEvent, type CliRunState } from "./cli";
 import { runApiAgent } from "./api";
 import { useHistory } from "../store/history";
+import { useQuota } from "../store/quota";
+import { useAnnotations, type Annotation } from "../store/annotations";
+import { logger } from "../lib/logger";
 
 const cliRuns = new Map<string, CliRunState>();
 const apiRuns = new Map<string, AbortController>();
@@ -47,32 +50,71 @@ export interface GenerateRequest extends TaskOptions {
   agent?: AgentChoice;
 }
 
+const sameAgent = (a: AgentChoice, b: AgentChoice) => JSON.stringify(a) === JSON.stringify(b);
+
+/** True when a different, ready fallback is configured. */
+function fallbackFor(agent: AgentChoice): AgentChoice | null {
+  const fb = useApp.getState().settings.fallback;
+  if (!fb || sameAgent(fb, agent)) return null;
+  return providerReady(fb).ok ? fb : null;
+}
+
 export async function startGeneration(doc: ProjectDoc, req: GenerateRequest) {
   if (doc.gen.status === "running") throw new Error("A generation is already running in this tab");
   const { settings } = useApp.getState();
   const agent = req.agent ?? settings.agent;
+  await begin(doc, req, agent, 0);
+}
+
+async function begin(doc: ProjectDoc, req: GenerateRequest, agent: AgentChoice, depth: number, carry?: Annotation[]) {
+  const { settings } = useApp.getState();
   const ready = providerReady(agent);
   if (!ready.ok) {
+    const fb = fallbackFor(agent);
+    if (depth === 0 && fb) {
+      doc.log({ kind: "system", level: "warn", text: `${agentLabel(agent).title} is unavailable (${ready.reason}). Falling back to ${agentLabel(fb).title}.` });
+      logger.warn("agent", `primary unavailable, using fallback ${agentLabel(fb).title}`);
+      // Notes stay attached to the run even when the primary never started.
+      const notes = req.annotations ?? carry ?? (depth === 0 ? useAnnotations.getState().consume() : []);
+      return begin(doc, { ...req, annotations: notes }, fb, 1, notes);
+    }
     toast.error("Model unavailable", { description: ready.reason, action: { label: "Providers", onClick: () => useApp.getState().setView("providers") } });
     throw new Error(ready.reason);
   }
+
+  // Selection notes belong to exactly one run: consumed here, then carried through fallbacks.
+  const annotations = req.annotations ?? carry ?? (depth === 0 ? useAnnotations.getState().consume() : []);
+  const request: GenerateRequest = { ...req, annotations };
   const runId = uid("run_");
   const label = agentLabel(agent);
   const kind = agent.kind === "api" ? "api" : agent.kind;
-  doc.rememberContext = settings.generation.contextSaver;
-  const task = buildTaskPrompt(doc, { ...req, askQuestions: req.askQuestions ?? settings.generation.askQuestions }, settings.generation.contextSaver);
+  const economy = settings.economy.enabled;
+  doc.rememberContext = settings.generation.contextSaver || economy;
+  const task = buildTaskPrompt(
+    doc,
+    { ...request, askQuestions: request.askQuestions ?? settings.generation.askQuestions, economy },
+    settings.generation.contextSaver,
+  );
   doc.gen = { status: "running", provider: kind, label: `${label.subtitle} · ${label.title}`, runId, startedAt: Date.now(), toolCalls: 0, checkpoint: doc.undoStack.length, phase: "plan", progress: 2, message: "Starting" };
-  doc.log({ kind: "user", text: req.prompt });
-  const instructions = buildInstructions(settings, kind, modeOf(doc.project), studioOf(doc.project));
+  if (depth === 0) doc.log({ kind: "user", text: req.prompt });
+  const instructions = buildInstructions(settings, kind, modeOf(doc.project), studioOf(doc.project), { economy, webSearch: settings.webSearch.enabled });
   if (doc.rememberContext) doc.context.lastRun = { status: "interrupted", label: doc.gen.label ?? kind, at: Date.now() };
   doc.touch(false);
+  logger.info("agent", `Run ${runId} · ${label.title}${label.subtitle ? ` / ${label.subtitle}` : ""}${depth ? " (fallback)" : ""}${economy ? " · eco" : ""}`, { prompt: req.prompt.slice(0, 200), annotations: annotations.length, instructions: instructions.length });
 
   if (agent.kind === "claude" || agent.kind === "codex") {
     const provider = agent.kind;
-    const st: CliRunState = { runId, docId: doc.id, provider, stderr: [], finished: false, resultSeen: false, items: new Map() };
+    const fb = fallbackFor(agent);
+    const st: CliRunState = { runId, docId: doc.id, provider, stderr: [], finished: false, resultSeen: false, items: new Map(), thoughts: settings.streaming.thoughts };
+    if (depth === 0 && fb) {
+      st.retry = async () => {
+        doc.log({ kind: "system", level: "warn", text: `${CLI_NAMES[provider]} stopped with an error. Retrying with ${agentLabel(fb).title}.` });
+        await begin(doc, request, fb, depth + 1, annotations);
+      };
+    }
     cliRuns.set(runId, st);
     const s = settings[provider];
-    const resumeSession = settings.generation.contextSaver && req.mode === "edit" && doc.context.sessionModels[provider] === s.model
+    const resumeSession = settings.generation.contextSaver && request.mode === "edit" && doc.context.sessionModels[provider] === s.model
       ? doc.sessions[provider] ?? null : null;
     if (!resumeSession) delete doc.sessions[provider];
     doc.context.sessionModels[provider] = s.model;
@@ -90,10 +132,14 @@ export async function startGeneration(doc: ProjectDoc, req: GenerateRequest) {
         disabledSkills: settings.disabledSkills,
         blender: settings.blender.enabled ? { enabled: true, command: settings.blender.command, args: settings.blender.args.split(/\s+/).filter(Boolean) } : null,
       });
-      doc.log({ kind: "system", level: "info", text: `${CLI_NAMES[provider]} started${s.model ? ` (${s.model})` : ""}.` });
+      doc.log({ kind: "system", level: "info", text: `${CLI_NAMES[provider]} started${s.model ? ` (${s.model})` : ""}${economy ? " · eco mode" : ""}.` });
     } catch (e) {
       cliRuns.delete(runId);
-      finish(doc, "error", `Could not start ${CLI_NAMES[provider]}: ${e}`);
+      if (st.retry) {
+        const retry = st.retry;
+        st.retry = undefined;
+        await retry().catch(() => undefined);
+      } else finish(doc, "error", `Could not start ${CLI_NAMES[provider]}: ${e}`);
     }
     return;
   }
@@ -101,7 +147,8 @@ export async function startGeneration(doc: ProjectDoc, req: GenerateRequest) {
   const p = getProvider(agent.provider)!;
   const ctrl = new AbortController();
   apiRuns.set(runId, ctrl);
-  doc.log({ kind: "system", level: "info", text: `${p.name} · ${agent.model} started.` });
+  doc.log({ kind: "system", level: "info", text: `${p.name} · ${agent.model} started${economy ? " · eco mode" : ""}.` });
+  const price = p.models.find((model) => model.id === agent.model)?.cost;
   const run = runApiAgent(
     doc,
     {
@@ -114,13 +161,35 @@ export async function startGeneration(doc: ProjectDoc, req: GenerateRequest) {
       contextWindow: p.models.find((model) => model.id === agent.model)?.context,
       route: p.via === "openrouter" ? p.route : undefined,
     },
-    { system: instructions, prompt: task, signal: ctrl.signal, disabledSkills: settings.disabledSkills },
+    {
+      system: instructions,
+      prompt: task,
+      signal: ctrl.signal,
+      disabledSkills: settings.disabledSkills,
+      thoughts: settings.streaming.thoughts,
+      showUsage: settings.streaming.usage,
+      onUsage: (input, output) =>
+        useQuota.getState().record({
+          provider: p.id,
+          model: agent.model,
+          input,
+          output,
+          cost: price ? (input / 1_000_000) * price[0] + (output / 1_000_000) * price[1] : 0,
+        }),
+    },
   );
   run
     .then(() => finish(doc, "done"))
-    .catch((e) => {
-      if (ctrl.signal.aborted) finish(doc, "cancelled");
-      else finish(doc, "error", e instanceof Error ? e.message : String(e));
+    .catch(async (e) => {
+      if (ctrl.signal.aborted) return finish(doc, "cancelled");
+      const fb = depth === 0 ? fallbackFor(agent) : null;
+      if (fb) {
+        doc.log({ kind: "system", level: "warn", text: `${p.name} · ${agent.model} failed: ${e instanceof Error ? e.message : String(e)}. Retrying with ${agentLabel(fb).title}.` });
+        logger.warn("agent", `run failed, retrying with fallback ${agentLabel(fb).title}`);
+        await begin(doc, request, fb, depth + 1, annotations).catch(() => undefined);
+        return;
+      }
+      finish(doc, "error", e instanceof Error ? e.message : String(e));
     })
     .finally(() => apiRuns.delete(runId));
 }
@@ -148,6 +217,7 @@ export function revertGeneration(doc: ProjectDoc) {
 
 function finish(doc: ProjectDoc, status: "done" | "error" | "cancelled", error?: string) {
   if (doc.gen.status !== "running") return;
+  logger.info("agent", `Run ${doc.gen.runId ?? "?"} finished: ${status}`, { calls: doc.gen.toolCalls, phase: doc.gen.phase, error: error?.slice(0, 300) });
   doc.cancelQuestions();
   doc.gen = { ...doc.gen, status, endedAt: Date.now(), progress: status === "done" ? 100 : doc.gen.progress, phase: status === "done" ? "done" : doc.gen.phase };
   if (doc.rememberContext) {
@@ -225,7 +295,11 @@ export async function initAgentEvents() {
       if (!st.finished) {
         st.finished = true;
         cliRuns.delete(ev.runId);
-        finish(doc, "error", ev.line ?? "Agent process error");
+        if (st.retry) {
+          const retry = st.retry;
+          st.retry = undefined;
+          void retry().catch(() => finish(doc, "error", ev.line ?? "Agent process error"));
+        } else finish(doc, "error", ev.line ?? "Agent process error");
       }
     } else if (ev.stream === "exit") {
       if (st.finished) {
@@ -236,7 +310,12 @@ export async function initAgentEvents() {
       cliRuns.delete(ev.runId);
       const tail = st.stderr.filter((l) => l.trim()).slice(-6).join("\n");
       if (ev.code === 0 && !st.lastError && st.resultSeen) finish(doc, "done");
-      else finish(doc, "error", `${CLI_NAMES[st.provider]} exited with code ${ev.code ?? "?"}${st.lastError ? ` (${st.lastError})` : ""}${tail ? `\n${tail}` : ""}`);
+      else if (st.retry) {
+        const retry = st.retry;
+        st.retry = undefined;
+        const reason = `${CLI_NAMES[st.provider]} exited with code ${ev.code ?? "?"}${st.lastError ? ` (${st.lastError})` : ""}${tail ? `\n${tail}` : ""}`;
+        void retry().catch(() => finish(doc, "error", reason));
+      } else finish(doc, "error", `${CLI_NAMES[st.provider]} exited with code ${ev.code ?? "?"}${st.lastError ? ` (${st.lastError})` : ""}${tail ? `\n${tail}` : ""}`);
     }
   });
 }

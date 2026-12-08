@@ -38,6 +38,8 @@ import { ANIMATORZ_TOOLS, validateRig } from "./toolsAnimatorz";
 import { SOUNDZ_TOOLS } from "./toolsSoundz";
 import { VISUALZ_TOOLS } from "./toolsVisualz";
 import { STUDIO_TOOLS } from "./toolsStudio";
+import { DESIGNZ_TOOLS } from "./toolsDesignz";
+import { MAPZ_TOOLS } from "./toolsMapz";
 
 // ------------------------------------------------------------------------------------------------ types
 export interface ToolImage {
@@ -54,7 +56,7 @@ export interface ToolContext {
   source: "mcp" | "api" | "user";
 }
 export type Schema = Record<string, unknown>;
-export type ToolCategory = "inspect" | "build" | "mesh" | "paint" | "modify" | "parts" | "animate" | "audio" | "vfx" | "studio" | "project" | "export";
+export type ToolCategory = "inspect" | "build" | "mesh" | "paint" | "modify" | "parts" | "animate" | "audio" | "vfx" | "studio" | "design" | "project" | "export" | "research" | "system";
 
 export interface ToolDef {
   name: string;
@@ -85,6 +87,60 @@ const obj = (properties: Record<string, Schema>, required: string[] = [], descri
 
 const MODES = ["add", "fill", "paint", "remove"] as const;
 type Mode = (typeof MODES)[number];
+
+const PATTERNS = ["noise", "brick", "wood", "marble", "camo", "rust", "scales", "stripes", "checker", "gradient"] as const;
+type Pattern = (typeof PATTERNS)[number];
+
+/**
+ * Structured procedural patterns for voxel texturing. Returns 0..1; the tool maps it to a shade
+ * or to a palette index, so one function serves both `amount` and `colors` modes.
+ */
+function patternValue(p: Pattern, x: number, y: number, z: number, scale: number, seed: number, normY: number): number {
+  const n = () => (scale > 1 ? valueNoise(x, y, z, scale, seed) : hash3(x, y, z, seed));
+  switch (p) {
+    case "brick": {
+      const row = Math.floor(y / Math.max(1, scale));
+      const course = Math.max(2, scale * 2);
+      const shifted = x + (row % 2 ? Math.floor(course / 2) : 0);
+      const mortar = y % Math.max(1, scale) === 0 || shifted % course === 0;
+      return mortar ? 0.06 + n() * 0.06 : 0.82 + n() * 0.18;
+    }
+    case "wood": {
+      const grain = valueNoise(Math.floor(x / Math.max(1, scale * 2)), y, z, 1, seed);
+      const ring = (Math.sin((y + grain * 3) * 0.9) + 1) / 2;
+      return ring * 0.7 + grain * 0.3;
+    }
+    case "marble": {
+      const t = valueNoise(x, y, z, Math.max(1, scale * 2), seed);
+      const vein = Math.abs(Math.sin((x + y * 1.7 + z * 0.6 + t * 6) * 0.55));
+      return vein < 0.14 ? 0.22 + t * 0.1 : 0.72 + t * 0.28;
+    }
+    case "camo": {
+      const v = valueNoise(x, y, z, Math.max(1, scale), seed);
+      return v < 0.34 ? 0.16 : v < 0.67 ? 0.5 : 0.86;
+    }
+    case "rust": {
+      const v = valueNoise(x, y, z, Math.max(1, scale), seed);
+      const bias = normY * 0.35;
+      return v - bias < 0.42 ? 0.2 + v * 0.2 : 0.72 + v * 0.28;
+    }
+    case "scales": {
+      const row = Math.floor(y / Math.max(1, scale));
+      const offset = row % 2 ? Math.floor(Math.max(1, scale) / 2) : 0;
+      return (x + offset) % Math.max(2, scale * 2) === 0 ? 0.2 : 0.62 + n() * 0.38;
+    }
+    case "stripes":
+      return Math.floor(x / Math.max(1, scale)) % 2 === 0 ? 0.24 : 0.86;
+    case "checker": {
+      const s = Math.max(1, scale);
+      return (Math.floor(x / s) + Math.floor(y / s) + Math.floor(z / s)) % 2 === 0 ? 0.3 : 0.9;
+    }
+    case "gradient":
+      return Math.max(0, Math.min(1, normY)) * 0.8 + n() * 0.2;
+    default:
+      return n();
+  }
+}
 
 const P_PART = str("Target part name (or id). Auto-created (as a root part) if it does not exist. Defaults to the active part.");
 const P_COLOR = str('Color as hex "#RRGGBB" (preferred) or a name (red, skin, wood, gold, steel, grass, ...). Required unless mode=remove.');
@@ -1877,13 +1933,14 @@ def({
   category: "paint",
   mutates: true,
   description:
-    "Add organic color variation to existing voxels (the classic hand-painted voxel look). Either jitter lightness by `amount` (0.04 subtle … 0.25 strong) with optional hue-shifted shading, or pick randomly among `colors` (weighted by order). `scale` > 1 makes larger blotches. Use on grass, stone, wood, fur, skin, metal wear, dirt.",
+    "Texture existing voxels: organic color variation (the classic hand-painted voxel look) or a structured procedural pattern. Either jitter lightness by `amount` (0.04 subtle … 0.25 strong) or pick from `colors` (weighted by order). Patterns: brick, wood, marble, camo, rust, scales, stripes, checker, gradient. `scale` controls the feature size. Use on grass, stone, wood, fur, skin, metal wear, dirt, fabric.",
   schema: obj(
     {
       part: str("Part name or '*'"),
-      amount: num("Lightness variation 0-0.5 (default 0.1)"),
+      pattern: en(["noise", "brick", "wood", "marble", "camo", "rust", "scales", "stripes", "checker", "gradient"], "Pattern to apply (default noise). brick = staggered courses with mortar, wood = stretched grain with rings, marble = veins, camo = 3-tone blotches, rust = patchy wear, scales = offset rows, stripes = vertical bands, checker = alternated cells, gradient = vertical light-to-dark ramp."),
+      amount: num("Contrast of the pattern 0-0.5 (default 0.1; 0.18-0.28 reads well for brick, scales and checker)"),
       colors: arr(str("Color"), "Optional palette to pick from instead of lightness jitter"),
-      scale: num("Noise blotch size in voxels (default 1 = per-voxel)"),
+      scale: num("Feature size in voxels (default 1 = per-voxel; 2-4 for brick courses and wood grain)"),
       seed: int("Random seed"),
       onlyColor: str("Only affect voxels of this color"),
       region: REGION,
@@ -1897,21 +1954,24 @@ def({
     const seed = a.seed ?? Math.floor(Math.random() * 10000);
     const only = a.onlyColor ? parseColor(a.onlyColor) : null;
     const r = regionOf(a.region);
+    const pattern = String(a.pattern ?? "noise") as Pattern;
     let n = 0;
-    for (const part of parts)
+    for (const part of parts) {
+      const pb = partBounds(part);
       for (const [k, v] of [...part.grid.map]) {
         const [x, y, z] = unpackKey(k);
         if (!inRegion(r, x, y, z)) continue;
         if (only !== null && colorDistance(voxColor(v), only) > 8) continue;
-        const nz = scale > 1 ? valueNoise(x, y, z, scale, seed) : hash3(x, y, z, seed);
+        const nz = patternValue(pattern, x, y, z, scale, seed, pb ? (y - pb.min[1]) / Math.max(1, pb.max[1] - pb.min[1] + 1) : 0.5);
         let c: number;
         if (pal) c = pal[Math.min(pal.length - 1, Math.floor(nz * pal.length))];
         else c = shade(voxColor(v), (nz - 0.5) * 2 * amount);
         if (doc.setVoxel(part, x, y, z, packVoxel(c, voxMat(v)))) n++;
       }
-    return `Noise applied to ${n} voxels (seed ${seed}).`;
+    }
+    return `${pattern === "noise" ? "Noise" : pattern} applied to ${n} voxels (seed ${seed}).`;
   },
-  summarize: (a) => (a.colors ? `${a.colors.length} colors` : `amount ${a.amount ?? 0.1}`),
+  summarize: (a) => (a.pattern && a.pattern !== "noise" ? `${a.pattern}` : a.colors ? `${a.colors.length} colors` : `amount ${a.amount ?? 0.1}`),
 });
 
 def({
@@ -2564,7 +2624,88 @@ def({
   summarize: (a) => a.format,
 });
 
-TOOLS.push(...ANIMATORZ_TOOLS, ...SOUNDZ_TOOLS, ...VISUALZ_TOOLS, ...STUDIO_TOOLS);
+// ============================== RESEARCH
+// Off by default. The globe button in the composer (or Settings → Generation) enables them for a
+// run; when disabled the tools answer with how to turn them on rather than failing silently.
+def({
+  name: "web_search",
+  title: "Web search",
+  category: "research",
+  mutates: false,
+  description:
+    "Search the web for a short factual answer or visual references. Use it to learn a real object's shape, materials or construction before modelling it (a fire hydrant, a specific armour style, a bird's anatomy). Disabled by default: the user must turn on Web research in the composer or Settings.",
+  schema: obj({ query: str("What to search for, in English for best recall"), lang: en(["en", "fr"], "Wikipedia language for the fallback (default en)") }, ["query"]),
+  run: async (a) => {
+    const { useApp } = await import("../store/app");
+    if (!useApp.getState().settings.webSearch.enabled) return { text: "Web research is off. Ask the user to press the globe button in the composer (or Settings → Generation → Web research).", isError: true };
+    try {
+      const { searchWeb } = await import("./websearch");
+      const res = await searchWeb(String(a.query ?? ""), (a.lang as string) || "en");
+      const related = res.related.length ? `\n\nRelated:\n${res.related.map((r) => `- ${r.text} (${r.url})`).join("\n")}` : "";
+      return { text: `${res.title}\n${res.answer}${res.url ? `\nSource: ${res.url}` : ""}${related}\n\nUse this as reference, not as a design to copy.` };
+    } catch (e) {
+      return { text: `Web search failed: ${e instanceof Error ? e.message : String(e)}`, isError: true };
+    }
+  },
+  summarize: (a) => String(a.query ?? ""),
+});
+
+def({
+  name: "search_images",
+  title: "Find reference images",
+  category: "research",
+  mutates: false,
+  description:
+    "Find real photos or illustrations of what the user asked for, look at them, and use them as visual reference. Returns CC-licensed images from Openverse (Wikimedia Commons fallback) with author and license. Cite the source in your final message when an image clearly shaped the result.",
+  schema: obj(
+    {
+      query: str("What the image should show, in English for best recall (e.g. 'medieval wooden door iron hinges')"),
+      count: int("How many references, 1-8 (default 4)", { minimum: 1, maximum: 8 }),
+      provider: en(["openverse", "wikimedia"], "Preferred image source"),
+      preview: bool("Download the top 2 images so you can actually see them (default true)"),
+    },
+    ["query"],
+  ),
+  run: async (a) => {
+    const { useApp } = await import("../store/app");
+    const cfg = useApp.getState().settings.webSearch;
+    if (!cfg.enabled) return { text: "Web research is off. Ask the user to press the globe button in the composer to enable image references.", isError: true };
+    try {
+      const { searchImages, loadImagePreviews, formatImageHits } = await import("./websearch");
+      const hits = await searchImages(String(a.query ?? ""), { limit: Number(a.count ?? cfg.maxImages) || 4, provider: (a.provider as "openverse" | "wikimedia") || cfg.provider, attribution: cfg.attribution });
+      if (!hits.length) return { text: `No reference image found for “${a.query}”. Try a simpler query in English.`, isError: true };
+      const images = a.preview === false ? [] : await loadImagePreviews(hits, 2);
+      return { text: formatImageHits(hits, cfg.attribution), ...(images.length ? { images } : {}) };
+    } catch (e) {
+      return { text: `Image search failed: ${e instanceof Error ? e.message : String(e)}`, isError: true };
+    }
+  },
+  summarize: (a) => String(a.query ?? ""),
+});
+
+def({
+  name: "quota_status",
+  title: "Usage & quota",
+  category: "system",
+  mutates: false,
+  description:
+    "Tokens and estimated spend used today and this month, plus what is left of the user's configured budget. Use it when the user asks how much a run costs or before suggesting an expensive multi-asset plan.",
+  schema: obj({}),
+  run: async () => {
+    const { useQuota } = await import("../store/quota");
+    const q = useQuota.getState();
+    const today = q.totals(new Date().setHours(0, 0, 0, 0));
+    const month = q.totals(new Date(new Date().getFullYear(), new Date().getMonth(), 1).getTime());
+    const left = q.remaining();
+    const fmt = (n: number) => (n >= 1_000_000 ? `${(n / 1_000_000).toFixed(2)}M` : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
+    const budget = left.source === "none"
+      ? "No budget configured (Settings → Usage)."
+      : `${left.tokens === null ? "—" : fmt(left.tokens)} tokens left ${left.source === "day" ? "today" : "this month"}${left.cost !== null ? ` · about $${left.cost.toFixed(2)} left` : ""}.`;
+    return `Today: ${fmt(today.tokens)} tokens in ${today.runs} run(s)${today.cost ? `, ~$${today.cost.toFixed(3)}` : ""}.\nThis month: ${fmt(month.tokens)} tokens${month.cost ? `, ~$${month.cost.toFixed(2)}` : ""}.\n${budget}\nEstimates are computed from provider usage reports and catalog prices; they are not billing.`;
+  },
+});
+
+TOOLS.push(...ANIMATORZ_TOOLS, ...SOUNDZ_TOOLS, ...VISUALZ_TOOLS, ...STUDIO_TOOLS, ...DESIGNZ_TOOLS, ...MAPZ_TOOLS);
 
 export const TOOL_MAP = new Map(TOOLS.map((t) => [t.name, t]));
 

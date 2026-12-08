@@ -22,7 +22,10 @@ const CAT_LABEL: Record<ToolCategory, string> = {
   audio: "Soundz",
   vfx: "Visualz",
   studio: "Roblox Studio",
+  design: "Designz",
   export: "Export",
+  research: "Web research",
+  system: "System",
 };
 
 function SkillsTab() {

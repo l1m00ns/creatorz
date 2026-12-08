@@ -1,10 +1,12 @@
 # Creatorz
 
-A desktop app for making game assets with an AI agent. No account. Your agent works inside the app with its own tools, and you see each change as it happens.
+A desktop app for making game assets with an AI agent. No account required: your agent works inside the app with its own tools, and you see each change as it happens. An optional Discord sign-in keeps settings, quotas and studio links across machines.
 
 ## Download
 
 Windows installers are attached to the [latest release](https://github.com/l1m00ns/creatorz/releases/latest): `Creatorz_x.y.z_x64-setup.exe` (recommended) or the `.msi`. They are unsigned, so SmartScreen warns once - **More info > Run anyway**.
+
+`installer/` is a separate setup app with the Creatorz look: it downloads the `.msi` from a GitHub release, verifies the checksum when one is set, installs silently with the folder and shortcut options you pick, and shows real progress. Set `RELEASE_URL` and `MSI_FILE` in `installer/src-tauri/src/config.rs`, then `npm run installer`.
 
 | Studio | What it does |
 |---|---|
@@ -13,6 +15,8 @@ Windows installers are attached to the [latest release](https://github.com/l1m00
 | **Soundz** | Designs sound effects from physical models: struck objects by material and shape, friction, debris, liquids, voices, strings. Exports WAV. |
 | **Visualz** | Builds effects from GPU particles, animated 3D shells, ribbons, ground marks and lights, on their own or on an animation. Exports spritesheets and Roblox emitters. |
 | **Roblox** | Shows the connected Roblox Studio live, with its explorer, output and every change the agent makes in it. |
+| **Codz** | A Luau workbench: production templates, static checks, a line-numbered editor, Run in Studio and a handoff to the Roblox agent. |
+| **Designz** | A 1280×720 UI canvas with layers, drag and resize, four presets, and export to a complete Roblox ScreenGui script, SVG and JSON. |
 
 One project holds the model, its clips, its sounds and its effects. Sounds and effects can be placed on a clip's timeline.
 
@@ -28,11 +32,31 @@ npm install
 npm run app
 ```
 
-`npm run app:build` makes an installer. `npm run typecheck` checks the types.
+`npm run app:build` makes an installer. `npm run typecheck` checks the types, `npm run test:rust` runs the Rust tests.
+
+## Account, quotas and eco mode
+
+Signing in with Discord is optional and uses only the `identify` and `email` scopes through a loopback listener owned by the app; no password is stored and the token stays on the machine.
+
+Settings → Usage tracks tokens in and out per provider turn, estimates spend with the catalog price, and lets you set a daily or monthly budget. The composer shows the estimated cost of the next run before you send it. **Eco mode** trims the skill list, asks for one batched call per phase and one render per phase. The sparkle button enhances a brief locally, without spending tokens.
+
+Web research is off by default. The globe button in the composer lets agents find real reference images (Openverse, Wikimedia Commons) with author and licence, and look at them before modelling.
+
+## Mentions, themes and GitHub
+
+Type `@` in the composer to call a studio directly: `@visualz`, `@soundz`, `@animatorz`, `@modelz`, `@roblox`, `@codz`, `@designz`, `@web`. The agent receives the matching skill and tool route in the same prompt, so it acts on the mention without being told again.
+
+Three signature themes ship with 4K backdrops and their own display faces: **Vice City '26** (Anton), **Strawberry Kitty** (Baloo 2) and **Webhead** (Bangers). Picking one applies its accent and corner radius; Auto-tune restores the intended look after manual edits. Wallpapers and display type can be turned off.
+
+Settings → GitHub connects through the OAuth device flow (paste your OAuth App Client ID, no secret), pushes the active asset, a Markdown summary and the Designz artboard to a repository and branch you choose, and checks the latest release for updates. The updater shows a quiet banner with the release link and checks at most every six hours.
+
+Ctrl+Shift+I or F12 opens the in-app DevTools: steps, network, agents, state and frame rate, with a JSON export for bug reports.
 
 ## AI agents
 
 Claude Code and Codex are detected on the machine and need no key. Cloud providers work with an API key, and some have free tiers. Several agents can build one brief in parallel, each in its own tab.
+
+**Bridges** (sidebar → Bridges) connect the agents already on the machine in one click: Claude Code, Codex, OpenCode, Freebuff, Devin, GitHub Copilot, VS Code, Claude Desktop, Cursor, Cline, Zed and Windsurf. Each client gets the entry its own documentation specifies, the previous config file is backed up, and nothing else in the file is touched.
 
 Agents reach the app through an MCP server (`creatorz --mcp`) and through skills in [`skills/`](skills). Each kind of output has a tool that shows it back to the agent: `render_views` for geometry and poses, `render_sound` for a waveform, a spectrogram and measurements, `render_effect` for frames across an effect's life.
 

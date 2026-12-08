@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "motion/react";
-import { House, Library, Puzzle, Settings, PanelLeft, Plus, Plug, MessageSquare, Search, Trash2, LoaderCircle, MessageCircleQuestion, X, Link2 } from "lucide-react";
+import { House, Library, Puzzle, Settings, PanelLeft, Plus, Plug, MessageSquare, Search, Trash2, LoaderCircle, MessageCircleQuestion, X, Link2, Network, Newspaper, Code2, LayoutTemplate, Map } from "lucide-react";
+import { AccountButton } from "./AccountMenu";
 import { STUDIOS } from "./StudioSwitch";
 import { getDoc } from "../store/doc";
 import { studioOf } from "../core/project";
@@ -316,6 +317,11 @@ export function Sidebar() {
         {STUDIOS.map((s) => (
           <StudioItem key={s.id} id={s.id} label={s.id === "model" ? "Models" : s.label} icon={s.icon} collapsed={collapsed} />
         ))}
+        {!collapsed && <div className="px-2.5 pb-1 pt-3 text-[11px] text-fg-4">Build</div>}
+        {collapsed && <div className="mx-2 my-1.5 h-px bg-line" />}
+        <NavItem icon={<Code2 className="size-4" />} label="Codz · Lua" view="codz" collapsed={collapsed} />
+        <NavItem icon={<LayoutTemplate className="size-4" />} label="Designz · UI" view="designz" collapsed={collapsed} />
+        <NavItem icon={<Map className="size-4" />} label="Mapz · Terrain" view="mapz" collapsed={collapsed} />
       </nav>
       <RunningAgents collapsed={collapsed} />
       {collapsed ? <div className="flex-1" /> : <HistoryList />}
@@ -325,6 +331,7 @@ export function Sidebar() {
             <ModelPicker side="top" className="w-full max-w-none" />
           </div>
         )}
+        <AccountButton collapsed={collapsed} />
         <RobloxItem collapsed={collapsed} />
         <NavItem
           icon={<Plug className="size-4" />}
@@ -333,7 +340,9 @@ export function Sidebar() {
           collapsed={collapsed}
           badge={total && connected > 0 ? <span className="text-[11px] tabular-nums text-fg-4">{connected}</span> : undefined}
         />
+        <NavItem icon={<Network className="size-4" />} label="Bridges" view="bridges" collapsed={collapsed} />
         <NavItem icon={<Puzzle className="size-4" />} label="Skills & MCP" view="skills" collapsed={collapsed} />
+        <NavItem icon={<Newspaper className="size-4" />} label="What's new" view="patchNotes" collapsed={collapsed} />
         <NavItem icon={<Settings className="size-4" />} label="Settings" view="settings" collapsed={collapsed} />
         <Tip content={collapsed ? "Expand sidebar" : "Collapse sidebar"} side="right">
           <button onClick={toggle} className={cn("flex h-7 w-full items-center gap-3 rounded-md px-2.5 text-[12px] text-fg-4 hover:bg-white/[0.04] hover:text-fg-2", collapsed && "justify-center px-0")}>

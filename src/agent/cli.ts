@@ -11,6 +11,10 @@ export interface CliRunState {
   resultSeen: boolean;
   lastError?: string;
   items: Map<string, string>; // external item id -> activity id
+  /** Set when a fallback model may take over if this run fails */
+  retry?: () => Promise<void>;
+  /** Show reasoning summaries (Settings → Streaming) */
+  thoughts?: boolean;
 }
 
 const isCreatorzTool = (name: string) => /^mcp__creatorz__/.test(name) || /^creatorz[.:/]/.test(name);
@@ -53,7 +57,7 @@ export function handleClaudeEvent(doc: ProjectDoc, st: CliRunState, ev: any) {
       if (ev.session_id) doc.sessions.claude = ev.session_id;
       for (const block of ev.message?.content ?? []) {
         if (block.type === "text" && block.text?.trim()) doc.log({ kind: "assistant", text: block.text.trim() });
-        else if (block.type === "thinking" && block.thinking?.trim()) doc.log({ kind: "thought", text: block.thinking.trim() });
+        else if (block.type === "thinking" && block.thinking?.trim() && st.thoughts !== false) doc.log({ kind: "thought", text: block.thinking.trim() });
         else if (block.type === "tool_use" && !isCreatorzTool(block.name)) {
           const label = block.name === "Skill" ? `Skill · ${block.input?.skill ?? block.input?.name ?? ""}` : friendlyToolName(block.name);
           const item = doc.log({
@@ -132,7 +136,7 @@ export function handleCodexEvent(doc: ProjectDoc, st: CliRunState, ev: any) {
       if (completed && item.text?.trim()) doc.log({ kind: "assistant", text: item.text.trim() });
       break;
     case "reasoning":
-      if (completed && item.text?.trim()) doc.log({ kind: "thought", text: item.text.trim() });
+      if (completed && item.text?.trim() && st.thoughts !== false) doc.log({ kind: "thought", text: item.text.trim() });
       break;
     case "todo_list":
       if (completed || type === "item.updated") {

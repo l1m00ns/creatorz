@@ -7,6 +7,8 @@ import { modelTriangles } from "../core/modelData";
 import { MODE_LABEL } from "../core/mesh";
 import { contextPrompt } from "../core/context";
 import { useStudioLink } from "../store/studioLink";
+import { annotationsPrompt, type Annotation } from "../store/annotations";
+import { mentionsPrompt } from "./mentions";
 
 export const SIZES = [
   { id: "s", label: "Small", voxels: 16, hint: "about 16 units on its largest dimension (items, pickups, icons)" },
@@ -36,12 +38,57 @@ export function skillsForMode(mode: AssetMode) {
   return SKILLS.filter((s) => (mode === "pixel" ? !MESH_SKILLS.has(s.id) : !PIXEL_SKILLS.has(s.id) || s.id === "creatorz-art-direction"));
 }
 
+/** Skills that stay in the prompt in eco mode: enough craft to build well, nothing redundant. */
+const CORE_SKILLS = new Set([
+  "creatorz-workflow",
+  "creatorz-quality-review",
+  "creatorz-voxel-modeling",
+  "creatorz-lowpoly-modeling",
+  "creatorz-mesh-toolkit",
+  "creatorz-animatorz",
+  "creatorz-soundz",
+  "creatorz-visualz",
+  "creatorz-roblox-studio",
+  "creatorz-roblox-scripting",
+  "creatorz-lua-development",
+  "creatorz-mapz",
+  "creatorz-web-research",
+  "creatorz-art-direction",
+  "creatorz-token-economy",
+  "creatorz-texturing",
+]);
+
+export interface InstructionOptions {
+  /** Shorter instructions, fewer skills listed, batched work requested */
+  economy?: boolean;
+  /** The agent may use web_search / search_images */
+  webSearch?: boolean;
+}
+
+function instructionExtras(o: InstructionOptions): string {
+  const out: string[] = [];
+  if (o.economy)
+    out.push(`## Token economy (on for this run)
+- One \`batch\` per phase instead of many small calls (blockout, details, colors, rig).
+- Render at most once per phase (\`render_views\`): look, decide, fix in the same batch.
+- Never re-read the scene after your own edits unless a tool failed.
+- Two short sentences between phases, no restating the plan.
+- Read only the skills you actually need; the list above is already trimmed.`);
+  if (o.webSearch)
+    out.push(`## Web research (on for this run)
+- \`search_images\` with a short English query before modelling anything real (a helmet, animal, car, landmark); \`web_search\` for construction details or dimensions.
+- Look at the returned images before building; match proportions and materials, never copy a protected design or logo.
+- When an image clearly shaped the result, credit its author and license in your final summary.`);
+  else out.push("## Web research\nOff for this run. If a real-world reference would materially help, ask the user to press the globe button in the composer rather than guessing silently.");
+  return out.join("\n\n");
+}
+
 /** Each studio has a role, a first reading list and a working loop. */
 const STUDIO_BRIEF: Record<Exclude<Studio, "model">, { role: string; rules: string }> = {
   roblox: {
     role: "You are the lead Roblox engineer inside **Creatorz**, connected to the user's Roblox Studio through the Creatorz plugin with a plugin's permissions: you can read and change anything in the place, write and edit scripts, run Luau in Studio and run play tests. You also have every Creatorz studio: you can make the models, animations, effects and sounds the game needs, then put them in and wire them with scripts.",
     rules: `1. Read **creatorz-roblox-studio** and **creatorz-roblox-scripting** first, and **creatorz-roblox-ui** before any interface.
-2. Start with \`studio_info\`. Look before you change: \`studio_explore\`, \`studio_search\`, \`studio_grep\`, \`studio_read_script\`, \`studio_inspect\`. Learn how the place is organised and follow its conventions, names and style.
+2. Start with \`studio_info\` then \`studio_tree\` to see every part, folder, model, script and GUI at once. Then look closer with \`studio_explore\`, \`studio_search\`, \`studio_grep\`, \`studio_read_script\`, \`studio_inspect\`. Learn how the place is organised and follow its conventions, names and style.
 3. Write code with \`studio_write_script\`: server logic in ServerScriptService, shared modules in ReplicatedStorage, client code in StarterPlayerScripts or StarterGui. The server owns the truth: validate everything a client sends and rate-limit remotes. Use \`edits\` for small changes to existing scripts instead of rewriting them.
 4. \`studio_run_luau\` runs code in edit mode for setup, bulk changes and measurements. \`studio_create\`, \`studio_set\`, \`studio_clone\` and \`studio_delete\` make direct edits.
 5. Test what you write with \`studio_playtest\` (server_code and client_code can act and measure during the test), then read \`studio_output\`. Fix and test again until it runs clean. Look with \`studio_screenshot\` when the result is visual.
@@ -107,8 +154,17 @@ function modeRules(mode: AssetMode, cli: boolean): string {
 const VOICE = `## How you write to the user
 Plain and short, like a colleague reporting on work. State what you did and what is left. No emojis, no exclamation marks, no praise for the request, no "Great choice", no marketing words. Write in the user's language.`;
 
-export function buildInstructions(settings: Settings, provider: ProviderId, mode: AssetMode = "pixel", studio: Studio = "model"): string {
-  const enabled = skillsForMode(mode).filter((s) => !settings.disabledSkills.includes(s.id) && (s.id !== "creatorz-blender-bridge" || settings.blender.enabled));
+export function buildInstructions(settings: Settings, provider: ProviderId, mode: AssetMode = "pixel", studio: Studio = "model", opts: InstructionOptions = {}): string {
+  const all = skillsForMode(mode).filter((s) => !settings.disabledSkills.includes(s.id) && (s.id !== "creatorz-blender-bridge" || settings.blender.enabled));
+  const enabled = opts.economy ? all.filter((s) => CORE_SKILLS.has(s.id)) : all;
+  const extras = instructionExtras(opts);
+  const precision = settings.generation.precision ?? "high";
+  const detail = `## Detail level: ${precision}
+Every asset ships **detailed by default**. A blockout is not finished work: plan a second pass for secondary forms, trims and bevels, panel lines or seams, material breakup, small functional parts (hinges, straps, buttons, vents) and a readable silhouette from every angle.
+- draft: one detail pass, no extra renders. Use only when the user asks for speed.
+- standard: two detail passes, render after each, validate_asset once.
+- high (default): three detail passes, one close-up render, fix every HIGH and MEDIUM validation issue, run the quality-review checklist.
+- ultra: four passes, close-up renders of the face and hands, micro-detail on the primary form, validate twice and compare renders before finishing.`;
   const cli = provider === "claude" || provider === "codex";
   const skillLines = enabled
     .map((s) => {
@@ -145,6 +201,8 @@ ${brief.rules}
 3. When the run says discovery is on, your first action is ONE \`ask_user\` call with 1-5 targeted questions. Never ask twice in a run.
 4. Call \`log_progress\` at each phase change with a short factual message and an overall percentage.
 5. Finish with a short summary: what exists now, its names, and anything you were unable to get right.
+
+${extras}\n\n${detail}
 
 ## Coordinate system
 ${studio === "roblox" ? "In Studio, Y is up and the unit is the stud; a character is about 5 studs tall. " : ""}In Creatorz, Y is up. The FRONT of the asset faces **-Z**, its RIGHT side is **+X**. Rotations are Euler degrees XYZ around the pivot. +X swings a hanging limb forward, +Z raises the right arm outward, -Z raises the left arm, +Y turns the head to its left. 1 unit = 1 grid square.
@@ -185,6 +243,8 @@ ${mode === "pixel"
 - Symmetric assets are centered on x = 0: build the right side (+X) and \`duplicate_shapes\` / \`duplicate_part\` with mirror 'x'.`}
 - Part rotations are Euler degrees (XYZ) around the part pivot. +X rotation swings a hanging limb forward (toward -Z); +Z rotation lifts the right (+X) arm outward; -Z lifts the left arm; +Y turns the head to its left.
 
+${extras}\n\n${detail}
+
 ## Skills available
 ${skillLines}
 ${settings.blender.enabled ? "\n## Blender (optional)\nA Blender MCP server named `blender` is available. Follow the creatorz-blender-bridge skill. The Creatorz asset remains the source of truth: only use Blender for extra renders or mesh post-processing when the user asks.\n" : ""}${settings.generation.customInstructions.trim() ? `\n## User preferences\n${settings.generation.customInstructions.trim()}\n` : ""}`;
@@ -198,6 +258,10 @@ export interface TaskOptions {
   askQuestions?: boolean;
   animate?: boolean;
   review?: boolean;
+  /** Selection notes the user attached to quoted parts of the app */
+  annotations?: Annotation[];
+  /** Token-saving run */
+  economy?: boolean;
 }
 
 function studioExtras(doc: ProjectDoc) {
@@ -248,6 +312,7 @@ function studioTask(doc: ProjectDoc, o: TaskOptions, studio: Exclude<Studio, "mo
 export function buildTaskPrompt(doc: ProjectDoc, o: TaskOptions, includeContext = true): string {
   const size = SIZES.find((s) => s.id === o.size);
   const mode = modeOf(doc.project);
+  const called = mentionsPrompt(o.prompt);
   const lines: string[] = [];
   if (includeContext) {
     const saved = contextPrompt(doc.context);
@@ -256,6 +321,9 @@ export function buildTaskPrompt(doc: ProjectDoc, o: TaskOptions, includeContext 
   const studio = studioOf(doc.project);
   if (studio !== "model") {
     lines.push(studioTask(doc, o, studio));
+    if (o.annotations?.length) lines.push("", annotationsPrompt(o.annotations));
+    if (called) lines.push("", called);
+    if (o.economy) lines.push("", "Eco mode: batch calls by phase and keep messages short.");
     return lines.join("\n");
   }
   if (o.mode === "create") {
@@ -281,6 +349,12 @@ export function buildTaskPrompt(doc: ProjectDoc, o: TaskOptions, includeContext 
   lines.push("");
   lines.push(sceneSummary(doc));
   if (o.review !== false) lines.push("Before finishing, run a quality review pass: render front/right/iso/back, run validate_asset, check the creatorz-quality-review checklist and fix what you find.");
+  if (o.economy) lines.push("Eco mode: batch the work by phase, render once per phase, and keep messages short. Do not re-inspect what you just changed.");
+  if (o.annotations?.length) {
+    lines.push("");
+    lines.push(annotationsPrompt(o.annotations));
+  }
+  if (called) lines.push("", called);
   lines.push("Remember: report progress with log_progress, and end with a short summary for the user.");
   return lines.join("\n");
 }

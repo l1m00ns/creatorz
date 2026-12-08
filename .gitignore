@@ -14,3 +14,7 @@ media/film2/.hyperframes
 media/out/
 *.mp4
 media/.claude/skills/
+
+# installer build output
+installer/src-tauri/target/
+installer/src-tauri/gen/

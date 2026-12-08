@@ -20,6 +20,54 @@ pub struct HttpResponse {
     body: String,
 }
 
+#[derive(Serialize)]
+pub struct ImageResponse {
+    mime: String,
+    base64: String,
+}
+
+/// Fetches a remote image for the web-research tools. The text proxy cannot carry binary bodies,
+/// and an agent that cannot see the reference image cannot use it.
+#[tauri::command]
+pub async fn fetch_image(url: String) -> Result<ImageResponse, String> {
+    if !(url.starts_with("https://") || url.starts_with("http://")) {
+        return Err("Only http(s) URLs are allowed".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        use base64::Engine;
+        use std::io::Read;
+        let res = ureq::AgentBuilder::new()
+            .timeout_connect(Duration::from_secs(10))
+            .timeout(Duration::from_secs(25))
+            .build()
+            .get(&url)
+            .call()
+            .map_err(|e| format!("image download failed: {e}"))?;
+        let mime = res
+            .header("content-type")
+            .unwrap_or("image/jpeg")
+            .split(';')
+            .next()
+            .unwrap_or("image/jpeg")
+            .trim()
+            .to_string();
+        if !mime.starts_with("image/") {
+            return Err(format!("not an image ({mime})"));
+        }
+        let mut bytes = Vec::new();
+        res.into_reader()
+            .take(6 * 1024 * 1024 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|e| format!("image read failed: {e}"))?;
+        if bytes.len() > 6 * 1024 * 1024 {
+            return Err("image is larger than 6 MB".into());
+        }
+        Ok(ImageResponse { mime, base64: base64::engine::general_purpose::STANDARD.encode(bytes) })
+    })
+    .await
+    .map_err(|e| format!("image task failed: {e}"))?
+}
+
 #[tauri::command]
 pub async fn http_request(req: HttpRequest) -> Result<HttpResponse, String> {
     if !(req.url.starts_with("https://") || req.url.starts_with("http://")) {

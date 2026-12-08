@@ -66,6 +66,12 @@ export interface ApiRunOptions {
   prompt: string;
   signal: AbortSignal;
   disabledSkills: string[];
+  /** Reported per provider turn, for the quota ledger */
+  onUsage?: (input: number, output: number) => void;
+  /** Show the model's reasoning summaries in the chat */
+  thoughts?: boolean;
+  /** Show token counts in the run header */
+  showUsage?: boolean;
 }
 
 export function authHeaders(ep: Pick<Endpoint, "auth" | "apiKey" | "protocol">): Record<string, string> {
@@ -122,10 +128,13 @@ async function runAnthropic(doc: ProjectDoc, ep: Endpoint, o: ApiRunOptions) {
       continue;
     }
     const usage = message.usage as unknown as { input_tokens?: number; output_tokens?: number };
-    if (usage) { doc.gen.message = `${usage.input_tokens ?? 0} in / ${usage.output_tokens ?? 0} out tokens (last turn)`; doc.touch(false); }
+    if (usage) {
+      o.onUsage?.(usage.input_tokens ?? 0, usage.output_tokens ?? 0);
+      if (o.showUsage !== false) { doc.gen.message = `${usage.input_tokens ?? 0} in / ${usage.output_tokens ?? 0} out tokens (last turn)`; doc.touch(false); }
+    }
     for (const block of message.content) {
       if (block.type === "text" && block.text.trim()) doc.log({ kind: "assistant", text: block.text.trim() });
-      else if (block.type === "thinking" && (block as { thinking?: string }).thinking?.trim()) doc.log({ kind: "thought", text: (block as { thinking: string }).thinking.trim() });
+      else if (block.type === "thinking" && (block as { thinking?: string }).thinking?.trim() && o.thoughts !== false) doc.log({ kind: "thought", text: (block as { thinking: string }).thinking.trim() });
     }
     if (message.stop_reason === "refusal") throw new Error("The model declined this request (refusal).");
     if (message.stop_reason === "max_tokens") throw new Error("The model response was truncated (max_tokens reached). No tools from this response were executed.");
@@ -173,7 +182,10 @@ async function runOpenAICompatible(doc: ProjectDoc, ep: Endpoint, o: ApiRunOptio
     fetch: proxyFetch,
     execute: (name, args) => runAnyTool(doc, name, args, o.disabledSkills),
     text: (text, kind) => { doc.log({ kind, text }); },
-    usage: (input, output) => { doc.gen.message = `${input} in / ${output} out tokens (last turn)`; doc.touch(false); },
+    usage: (input, output) => {
+      o.onUsage?.(input, output);
+      if (o.showUsage !== false) { doc.gen.message = `${input} in / ${output} out tokens (last turn)`; doc.touch(false); }
+    },
     scene: () => sceneSummary(doc),
   });
 }

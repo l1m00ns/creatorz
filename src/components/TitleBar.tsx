@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { AnimatePresence, motion } from "motion/react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Minus, Plus, Square, X, Copy, Box, Search } from "lucide-react";
+import { Minus, Plus, Square, X, Copy, Box, Search, PanelsTopLeft, Trash2 } from "lucide-react";
+import { useContextMenu } from "./ContextMenu";
 import { useApp } from "../store/app";
 import { useDocs } from "../store/doc";
 import { isTauri } from "../lib/ipc";
@@ -46,6 +47,7 @@ function TabItem({ id }: { id: string }) {
   const active = useApp((s) => s.activeTab === id && s.view === "playground");
   const activateTab = useApp((s) => s.activateTab);
   const closeTab = useApp((s) => s.closeTab);
+  const menu = useContextMenu();
   if (!doc) return null;
   const running = doc.gen.status === "running";
   return (
@@ -61,6 +63,25 @@ function TabItem({ id }: { id: string }) {
           void closeTab(id);
         }
       }}
+      onContextMenu={(e) =>
+        menu(e, [
+          { id: "close", label: "Close", icon: <X className="size-3.5" />, shortcut: "Ctrl W", onSelect: () => void closeTab(id) },
+          {
+            id: "others",
+            label: "Close the others",
+            icon: <PanelsTopLeft className="size-3.5" />,
+            disabled: useApp.getState().tabs.length < 2,
+            onSelect: () => {
+              const { tabs, closeTab: close } = useApp.getState();
+              for (const t of tabs) if (t !== id) void close(t);
+            },
+          },
+          { separator: true },
+          { id: "copy", label: "Copy project id", icon: <Copy className="size-3.5" />, onSelect: () => void navigator.clipboard.writeText(id) },
+          { id: "reveal", label: "Open in Library", icon: <Box className="size-3.5" />, onSelect: () => useApp.getState().setView("library") },
+          { separator: true },
+          { id: "delete", label: "Delete project", icon: <Trash2 className="size-3.5" />, danger: true, onSelect: () => void useApp.getState().deleteProject(id) },
+        ], doc.project.meta.name)}
       onClick={() => activateTab(id)}
       className={cn(
         "group relative flex h-[28px] min-w-[112px] max-w-[210px] shrink-0 items-center gap-2 rounded-[8px] pl-2 pr-1 text-[12px] transition-colors",

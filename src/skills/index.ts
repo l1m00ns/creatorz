@@ -48,6 +48,9 @@ function build(): SkillDoc[] {
   }
   const order = [
     "creatorz-workflow",
+    "creatorz-token-economy",
+    "creatorz-web-research",
+    "creatorz-texturing",
     "creatorz-animatorz",
     "creatorz-auto-rig",
     "creatorz-motion-library",
@@ -56,7 +59,9 @@ function build(): SkillDoc[] {
     "creatorz-visualz",
     "creatorz-vfx-library",
     "creatorz-av-sync",
+    "creatorz-mapz",
     "creatorz-roblox-studio",
+    "creatorz-lua-development",
     "creatorz-roblox-scripting",
     "creatorz-roblox-ui",
     "creatorz-voxel-modeling",

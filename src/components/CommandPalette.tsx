@@ -1,5 +1,6 @@
 import { Command } from "cmdk";
-import { AudioWaveform, Bone, Box, CircleHelp, Download, Flame, Focus, House, Library, Link2, Palette, Plug, Plus, Puzzle, ScanSearch, Search, Settings, PanelBottom, PanelRight, CornerDownLeft, MessageSquare, SquarePen, Maximize2 } from "lucide-react";
+import { AudioWaveform, Bone, Box, Bug, CircleHelp, Download, Flame, Focus, Globe, House, Leaf, Library, Link2, Network, Newspaper, Palette, Plug, Plus, Puzzle, ScanSearch, Search, Settings, PanelBottom, PanelRight, CornerDownLeft, MessageSquare, SquarePen, Maximize2 } from "lucide-react";
+import { useDevTools } from "./DevTools";
 import type { ReactNode } from "react";
 import { useApp, ACCENTS, type AccentId, type AgentChoice } from "../store/app";
 import { getDoc } from "../store/doc";
@@ -27,6 +28,8 @@ export function CommandPalette() {
   const view = useApp((s) => s.view);
   const connected = useConnectedProviders();
   const chats = useHistory((s) => s.list);
+  const eco = useApp((s) => s.settings.economy.enabled);
+  const web = useApp((s) => s.settings.webSearch.enabled);
   const set = (paletteOpen: boolean) => useApp.setState({ paletteOpen });
   const run = (fn: () => void) => () => {
     set(false);
@@ -83,6 +86,37 @@ export function CommandPalette() {
           </Item>
           <Item value="scan keys detect providers" icon={<ScanSearch className="size-4" />} onSelect={run(() => void Promise.all([app().scanEnvKeys(), app().detectProviders()]))}>
             Re-detect agents & API keys
+          </Item>
+        </Command.Group>
+        <Command.Group heading="Workspace">
+          <Item value="bridges mcp opencode freebuff devin copilot cursor zed" icon={<Network className="size-4" />} onSelect={run(() => app().setView("bridges"))}>
+            Bridges
+          </Item>
+          <Item value="what's new patch notes release changelog" icon={<Newspaper className="size-4" />} onSelect={run(() => app().setView("patchNotes"))}>
+            What's new
+          </Item>
+          <Item value="devtools debug steps logs network" icon={<Bug className="size-4" />} onSelect={run(() => useDevTools.getState().setOpen(true))} hint={<Kbd>F12</Kbd>}>
+            Open DevTools
+          </Item>
+          <Item
+            value="eco mode tokens economy save quota"
+            icon={<Leaf className="size-4" />}
+            onSelect={run(() => {
+              const s = app().settings;
+              app().updateSettings({ economy: { ...s.economy, enabled: !s.economy.enabled } });
+            })}
+          >
+            {eco ? "Disable" : "Enable"} eco mode
+          </Item>
+          <Item
+            value="web research globe images references"
+            icon={<Globe className="size-4" />}
+            onSelect={run(() => {
+              const s = app().settings;
+              app().updateSettings({ webSearch: { ...s.webSearch, enabled: !s.webSearch.enabled } });
+            })}
+          >
+            {web ? "Disable" : "Enable"} web research
           </Item>
         </Command.Group>
         <Command.Group heading="Go to">

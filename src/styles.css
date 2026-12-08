@@ -1,8 +1,167 @@
 @import "tailwindcss";
+@import "@fontsource/anton/400.css";
+@import "@fontsource/baloo-2/700.css";
+@import "@fontsource/baloo-2/600.css";
+@import "@fontsource/bangers/400.css";
 
 :root {
   --cz-accent: #ff6a3d;
   --cz-accent-2: #ffb547;
+  --cz-font-size: 13px;
+  --cz-radius: 7px;
+  color-scheme: dark;
+}
+
+/* ------------------------------------------------------------------ themes
+   Every theme overrides the same surface scale, so utilities (bg-panel, border-line,
+   text-fg-2…) follow without a single component change. Obsidian is the original look. */
+:root[data-theme="midnight"] {
+  --color-bg: #070a11;
+  --color-bg-2: #0a0e17;
+  --color-panel: #0f1420;
+  --color-panel-2: #141a28;
+  --color-panel-3: #1a2233;
+  --color-panel-4: #222b3e;
+  --color-line: rgb(147 180 255 / 0.075);
+  --color-line-2: rgb(147 180 255 / 0.12);
+  --color-line-3: rgb(147 180 255 / 0.2);
+  --color-fg: #eef2fb;
+  --color-fg-2: #a3aec6;
+  --color-fg-3: #74809a;
+  --color-fg-4: #4e5870;
+}
+:root[data-theme="aurora"] {
+  --color-bg: #080d0b;
+  --color-bg-2: #0b1210;
+  --color-panel: #101917;
+  --color-panel-2: #14201d;
+  --color-panel-3: #1a2824;
+  --color-panel-4: #22332e;
+  --color-line: rgb(160 255 210 / 0.06);
+  --color-line-2: rgb(160 255 210 / 0.1);
+  --color-line-3: rgb(160 255 210 / 0.17);
+  --color-fg: #f0f7f4;
+  --color-fg-2: #a4b8b1;
+  --color-fg-3: #74877f;
+  --color-fg-4: #50615a;
+}
+:root[data-theme="nord"] {
+  --color-bg: #242933;
+  --color-bg-2: #2a303c;
+  --color-panel: #2e3440;
+  --color-panel-2: #343b48;
+  --color-panel-3: #3b4252;
+  --color-panel-4: #434c5e;
+  --color-line: rgb(216 222 233 / 0.08);
+  --color-line-2: rgb(216 222 233 / 0.13);
+  --color-line-3: rgb(216 222 233 / 0.22);
+  --color-fg: #eceff4;
+  --color-fg-2: #c0c8d6;
+  --color-fg-3: #8f9bab;
+  --color-fg-4: #6b7688;
+}
+:root[data-theme="sand"] {
+  --color-bg: #0d0b09;
+  --color-bg-2: #12100d;
+  --color-panel: #1a1713;
+  --color-panel-2: #211d18;
+  --color-panel-3: #2a251f;
+  --color-panel-4: #352e26;
+  --color-line: rgb(255 226 190 / 0.065);
+  --color-line-2: rgb(255 226 190 / 0.11);
+  --color-line-3: rgb(255 226 190 / 0.18);
+  --color-fg: #faf5ee;
+  --color-fg-2: #c3b7a7;
+  --color-fg-3: #8d8275;
+  --color-fg-4: #665d53;
+}
+
+/* ------------------------------------------------------------------ signature themes
+   Each one owns a palette, a display face and a 4K backdrop. The wallpaper is fixed behind
+   translucent surfaces, so panels keep their contrast while the art stays visible. */
+:root[data-theme="vice"] {
+  --color-bg: #0f0512;
+  --color-bg-2: #150818;
+  --color-panel: #1d0b1f;
+  --color-panel-2: #251026;
+  --color-panel-3: #2e162e;
+  --color-panel-4: #3a1d38;
+  --color-line: rgb(255 170 220 / 0.085);
+  --color-line-2: rgb(255 170 220 / 0.14);
+  --color-line-3: rgb(255 170 220 / 0.24);
+  --color-fg: #fff3fb;
+  --color-fg-2: #d3b3c8;
+  --color-fg-3: #9d7b93;
+  --color-fg-4: #70566a;
+  --font-display: "Anton", "Bahnschrift Condensed", "Arial Narrow", Impact, sans-serif;
+  --cz-display-tracking: 0.005em;
+  --cz-wall: url("/wallpapers/gta.jpg");
+}
+:root[data-theme="kawaii"] {
+  --color-bg: #1a1017;
+  --color-bg-2: #20141c;
+  --color-panel: #2a1a23;
+  --color-panel-2: #331f2b;
+  --color-panel-3: #3d2634;
+  --color-panel-4: #4a2e3e;
+  --color-line: rgb(255 205 228 / 0.1);
+  --color-line-2: rgb(255 205 228 / 0.16);
+  --color-line-3: rgb(255 205 228 / 0.27);
+  --color-fg: #fff0f7;
+  --color-fg-2: #dfbccd;
+  --color-fg-3: #ab8698;
+  --color-fg-4: #7d5f6f;
+  --font-display: "Baloo 2", "Trebuchet MS", "Segoe UI", sans-serif;
+  --cz-display-tracking: -0.015em;
+  --cz-wall: url("/wallpapers/hello.jpg");
+}
+:root[data-theme="webhead"] {
+  --color-bg: #070b16;
+  --color-bg-2: #0b1020;
+  --color-panel: #101728;
+  --color-panel-2: #151e33;
+  --color-panel-3: #1c2740;
+  --color-panel-4: #243152;
+  --color-line: rgb(160 190 255 / 0.09);
+  --color-line-2: rgb(160 190 255 / 0.15);
+  --color-line-3: rgb(160 190 255 / 0.26);
+  --color-fg: #f2f5ff;
+  --color-fg-2: #aebad6;
+  --color-fg-3: #7987a8;
+  --color-fg-4: #55617e;
+  --font-display: "Bangers", "Bahnschrift Condensed", "Arial Narrow", Impact, sans-serif;
+  --cz-display-tracking: 0.035em;
+  --cz-wall: url("/wallpapers/spider.jpg");
+}
+:root[data-wallpaper="on"][data-theme="vice"],
+:root[data-wallpaper="on"][data-theme="kawaii"],
+:root[data-wallpaper="on"][data-theme="webhead"] {
+  --color-bg: rgb(9 5 12 / 0.72);
+  --color-bg-2: rgb(13 8 17 / 0.8);
+  --color-panel: rgb(26 13 27 / 0.82);
+  --color-panel-2: rgb(33 17 33 / 0.85);
+  --color-panel-3: rgb(42 22 41 / 0.9);
+}
+:root[data-wallpaper="on"] body {
+  background: var(--cz-wall) center / cover no-repeat fixed, #050506;
+}
+:root[data-wallpaper="on"] #root {
+  background: transparent;
+}
+:root[data-wallpaper="on"] aside,
+:root[data-wallpaper="on"] main {
+  backdrop-filter: blur(22px) saturate(118%);
+  -webkit-backdrop-filter: blur(22px) saturate(118%);
+}
+
+:root[data-type="themed"] .cz-display {
+  font-family: var(--font-display);
+  letter-spacing: var(--cz-display-tracking, -0.01em);
+  font-weight: 400;
+}
+
+:root[data-density="compact"] {
+  --cz-font-size: 12.5px;
 }
 
 @theme {
@@ -31,9 +190,9 @@
   --font-display: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "Geist Mono Variable", "JetBrains Mono Variable", ui-monospace, "Cascadia Code", monospace;
 
-  --shadow-pop: 0 0 0 1px rgb(255 255 255 / 0.09), 0 12px 32px -12px rgb(0 0 0 / 0.8);
-  --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.06);
-  --shadow-glow: 0 0 0 1px rgb(255 255 255 / 0.12);
+  --shadow-pop: 0 0 0 1px rgb(255 255 255 / 0.08), 0 18px 44px -16px rgb(0 0 0 / 0.9), 0 2px 8px -2px rgb(0 0 0 / 0.5);
+  --shadow-card: 0 0 0 1px rgb(255 255 255 / 0.055), 0 1px 2px rgb(0 0 0 / 0.25);
+  --shadow-glow: 0 0 0 1px rgb(255 255 255 / 0.12), 0 0 24px -6px color-mix(in oklab, var(--cz-accent) 35%, transparent);
 
   --radius-lg: 0.4375rem;
   --radius-xl: 0.5rem;
@@ -183,7 +342,7 @@
     background: var(--color-bg);
     color: var(--color-fg);
     font-family: var(--font-sans);
-    font-size: 13px;
+    font-size: var(--cz-font-size);
     letter-spacing: -0.006em;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;

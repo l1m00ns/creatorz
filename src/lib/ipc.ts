@@ -80,6 +80,62 @@ export interface StudioNode {
   class: string;
 }
 
+export interface DiscordProfile {
+  token: string;
+  id: string | null;
+  username: string | null;
+  globalName: string | null;
+  email: string | null;
+  avatar: string | null;
+  locale: string | null;
+  verified: boolean | null;
+}
+
+export interface GitHubDeviceStart {
+  device_code: string;
+  user_code: string;
+  verification_uri: string;
+  expires_in: number;
+  interval: number;
+}
+
+export interface GitHubDevicePoll {
+  status: "pending" | "slow_down" | "authorized" | "error";
+  token: string | null;
+  error: string | null;
+}
+
+export interface GitHubUser {
+  login: string;
+  name: string | null;
+  avatar_url: string | null;
+}
+
+export interface GitHubRepo {
+  full_name: string;
+  private: boolean;
+  default_branch: string;
+  updated_at: string | null;
+}
+
+export interface GitHubRelease {
+  tag: string;
+  name: string;
+  url: string;
+  body: string;
+  published_at: string | null;
+  prerelease: boolean;
+}
+
+export interface BridgeTargetStatus {
+  id: string;
+  path: string;
+  exists: boolean;
+  parentExists: boolean;
+  configured: boolean;
+  executable: string | null;
+}
+
 /** What the plugin reports about the place: containers whose children changed, and the selection. */
 export type StudioChange = { kind: "tree"; all?: boolean; paths: string[] } | { kind: "selection"; items: StudioNode[] };
 
@@ -177,6 +233,55 @@ export const ipc = {
   },
   async installMcp(target: "claude" | "codex", executable?: string | null) {
     return invoke<string>("install_mcp", { target, executable: executable ?? null });
+  },
+  async discordLogin(clientId: string) {
+    if (!isTauri) throw new Error("Discord sign-in needs the desktop app");
+    return invoke<DiscordProfile>("discord_login", { clientId });
+  },
+  async discordLogout(token: string) {
+    if (!isTauri) return;
+    await invoke("discord_logout", { token }).catch(() => undefined);
+  },
+  async bridgesStatus(): Promise<{ targets: BridgeTargetStatus[]; platform: string }> {
+    if (!isTauri) return { targets: [], platform: "web" };
+    return invoke<{ targets: BridgeTargetStatus[]; platform: string }>("bridges_status");
+  },
+  async githubDeviceStart(clientId: string): Promise<GitHubDeviceStart> {
+    if (!isTauri) throw new Error("GitHub sign-in needs the desktop app");
+    return invoke<GitHubDeviceStart>("github_device_start", { clientId });
+  },
+  async githubDevicePoll(clientId: string, deviceCode: string): Promise<GitHubDevicePoll> {
+    return invoke<GitHubDevicePoll>("github_device_poll", { clientId, deviceCode });
+  },
+  async githubUser(token: string): Promise<GitHubUser> {
+    return invoke<GitHubUser>("github_user", { token });
+  },
+  async githubRepos(token: string): Promise<GitHubRepo[]> {
+    return invoke<GitHubRepo[]>("github_repos", { token });
+  },
+  async githubPushFiles(req: { token: string; owner: string; repo: string; branch: string; message: string; files: { path: string; content: string; encoding?: string }[] }) {
+    return invoke<{ pushed: number; failed: string[]; commit_url: string | null }>("github_push_files", req);
+  },
+  async githubLatestRelease(owner: string, repo: string): Promise<GitHubRelease> {
+    if (!isTauri) throw new Error("Update checks need the desktop app");
+    return invoke<GitHubRelease>("github_latest_release", { owner, repo });
+  },
+  async bridgeApply(id: string, entry: unknown) {
+    return invoke<{ path: string; backup: string | null; bytes: number }>("bridge_apply", { id, entry });
+  },
+  async bridgeRemove(id: string) {
+    return invoke<{ path: string }>("bridge_remove", { id });
+  },
+  async bridgeReveal(id: string) {
+    if (!isTauri) return;
+    await invoke("bridge_reveal", { id }).catch(() => undefined);
+  },
+  async openUrl(url: string) {
+    if (!isTauri) {
+      window.open(url, "_blank", "noreferrer");
+      return;
+    }
+    await invoke("open_external", { url });
   },
   async agentStart(req: AgentStartRequest) {
     return invoke<void>("agent_start", { req });

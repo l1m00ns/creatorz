@@ -1,5 +1,8 @@
 mod agent;
+mod auth;
 mod bridge;
+mod bridges;
+mod github;
 mod mcp;
 mod net;
 mod providers;
@@ -37,6 +40,19 @@ pub fn run() {
             providers::open_login_terminal,
             providers::install_mcp,
             providers::local_models,
+            auth::discord_login,
+            auth::discord_logout,
+            github::github_device_start,
+            github::github_device_poll,
+            github::github_user,
+            github::github_repos,
+            github::github_push_files,
+            github::github_latest_release,
+            bridges::bridges_status,
+            bridges::bridge_apply,
+            bridges::bridge_remove,
+            bridges::bridge_reveal,
+            bridges::open_external,
             agent::agent_start,
             agent::agent_cancel,
             storage::settings_load,
@@ -56,6 +72,7 @@ pub fn run() {
             storage::conversation_save,
             storage::conversation_delete,
             net::http_request,
+            net::fetch_image,
             net::read_env_keys,
             studio::studio_status,
             studio::studio_new_code,

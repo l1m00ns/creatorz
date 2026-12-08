@@ -77,7 +77,8 @@ function Rpc.info()
 		mode = RunService:IsRunMode() and "run" or (RunService:IsRunning() and "play" or "edit"),
 		selection = selected,
 		camera = camera and Values.encode(camera.CFrame) or nil,
-		version = pluginRef and pluginRef.Name or nil,
+		version = "2.0.1",
+		pluginName = pluginRef and pluginRef.Name or nil,
 	}
 end
 
