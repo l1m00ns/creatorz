@@ -4,7 +4,7 @@
  * routing block below so the agent reaches for the right skills and tools itself.
  */
 
-export type MentionId = "visualz" | "soundz" | "animatorz" | "modelz" | "roblox" | "designz" | "mapz" | "web";
+export type MentionId = "visualz" | "soundz" | "animatorz" | "modelz" | "roblox" | "designz" | "game" | "web";
 
 export interface MentionDef {
   id: MentionId;
@@ -56,14 +56,14 @@ export const MENTIONS: MentionDef[] = [
     label: "Designz",
     hint: "Interfaces, HUDs, layouts",
     skill: "creatorz-roblox-ui",
-    route: "treat this as an interface design task: read creatorz-roblox-ui, use designz_list / designz_add / designz_update / designz_export to place layers on the artboard, then build the result with the CreatorzUI kit and check it in a play test.",
+    route: "treat this as an interface design task: read creatorz-roblox-ui, use designz_list / designz_add / designz_update / designz_export to place layers on the artboard, then build the result with the CreatorzUI kit and check it in a play test. If images are attached, clone them exactly: measure the layout, spacing, type and colours instead of approximating.",
   },
   {
-    id: "mapz",
-    label: "Mapz",
-    hint: "Terrain, biomes, complete maps",
-    skill: "creatorz-mapz",
-    route: "build the terrain with mapz_build (use mapz_generate only when you need the source), then build the gameplay layer (spawns, boundaries, landmarks, lighting) and play test the map.",
+    id: "game",
+    label: "Game",
+    hint: "From one idea to a complete game",
+    skill: "creatorz-game-blueprint",
+    route: "read creatorz-game-blueprint, write the one-page blueprint, then build the complete playable game in order: data and economy, loop, remotes, HUD and panels, content, progression, world, polish, tests. Do not stop at a prototype.",
   },
   {
     id: "web",

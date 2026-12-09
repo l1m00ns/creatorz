@@ -19,21 +19,25 @@ export interface Release {
   sections: ReleaseSection[];
 }
 
-export const CURRENT_VERSION = "2.0.1";
+export const CURRENT_VERSION = "2.0.2";
 export const CURRENT_VERSION_KEY = "creatorz.seenVersion";
 
 export const RELEASES: Release[] = [
   {
-    version: "2.0.1",
-    date: "2026-12-08",
-    name: "Mapz",
-    summary: "Complete terrain maps with Mapz, a detail precision setting, Antigravity in the bridges, an offline-capable setup and 13 clients wired to the same MCP server.",
+    version: "2.0.2",
+    date: "2026-12-09",
+    name: "Surface & presentation",
+    summary: "A rebuilt Normal mode, complete procedural textures, Visualz presets, a two-tab Model/Video export, exact animation import, reference images and an offline-capable setup.",
     sections: [
       {
         title: "New features",
         items: [
-          { tag: "new", title: "Mapz", detail: "A terrain studio: seeded heightfields, five biomes, hills, water, island falloff, river carving, rocks and trees, lighting and atmosphere, exported as a complete Luau builder or built directly in Studio." },
-          { tag: "new", title: "mapz_generate", detail: "The agent can generate a map from a preset and seed, run it with studio_run_luau, then build spawns, boundaries and landmarks and play test it. creatorz-mapz documents the whole method." },
+          { tag: "new", title: "Normal mode rebuilt", detail: "Studio environment lighting, soft shadows, ACES tone mapping, automatic chamfers on boxes, smoother defaults and crisp custom meshes: the render the agent judges is finally the render you see." },
+          { tag: "new", title: "Complete procedural textures", detail: "create_texture writes a colour map and a matching normal map from a preset (wood, metal, stone, fabric, leather, scales, rust, circuit, lava, custom layers…), apply_texture places it with UV repeats. Maps travel in GLB and the Open Cloud path to Roblox." },
+          { tag: "new", title: "Visualz presets", detail: "Ten tuned starting points — slash, impact, explosion, heal, portal, fire, rain, aura, muzzle, shockwave — that the agent scales, recolours and refines instead of shipping a generic effect." },
+          { tag: "new", title: "Export: Model and Video", detail: "The export dialog now has two tabs. Video picks 16:9 720p/1080p, square or vertical, the fps and seconds per animation, then records the title, every clip with its effects and the end card automatically." },
+          { tag: "new", title: "Exact animation import", detail: "studio_import_animation rebuilds a Creatorz clip with its exact poses, times, easing and markers, then wires it to the rig's Animator. The agent no longer recreates animations by hand." },
+          { tag: "new", title: "Reference images", detail: "Attach screenshots or mockups in the composer: the agent opens them and clones layout, spacing, type and colours instead of approximating." },
           { tag: "new", title: "Detail precision", detail: "Draft, Standard, High (default) and Ultra. Every asset gets a real detail pass, and higher precision adds passes, close-up renders and stricter validation." },
           { tag: "new", title: "Google Antigravity bridge", detail: "Writes ~/.gemini/config/mcp_config.json (mcpServers) as documented; App, IDE and CLI start from the same file." },
           { tag: "new", title: "Offline setup", detail: "The custom installer uses a copy of the MSI shipped next to it when present, and only downloads from GitHub when it is missing. Checksum, install folder, shortcuts and progress stay." },
@@ -43,13 +47,14 @@ export const RELEASES: Release[] = [
         title: "Fixes & polish",
         items: [
           { tag: "improved", title: "Detailed by default", detail: "The agent's instructions now require secondary forms, trims, seams, material breakup and functional details before it can call an asset finished." },
-          { tag: "fixed", title: "Version everywhere", detail: "App, Tauri bundle and installer all report 2.0.1; the updater compares against the same number." },
+          { tag: "improved", title: "Skills for the new surface pass", detail: "Normal modeling, PBR materials, texturing, Visualz and mesh export now document chamfers, studio lighting, procedural maps, VFX failure modes, presets and the Model/Video export split." },
+          { tag: "fixed", title: "Version everywhere", detail: "App, Tauri bundle, plugin and installer all report 2.0.2; the updater compares against the same number." },
         ],
       },
       {
         title: "Known limits",
         items: [
-          { tag: "improved", title: "One model per project", detail: "Multiple models in a single project are not in 2.0.1. Parts can hold several geometries, but the importer still attaches one model per project; the asset-slot design is documented as the next step." },
+          { tag: "improved", title: "One model per project", detail: "Multiple models in a single project are not in 2.0.2. Parts can hold several geometries, but the importer still attaches one model per project; the asset-slot design is documented as the next step." },
           { tag: "improved", title: "Freebuff API", detail: "Freebuff remains an MCP bridge. Its private API is not integrated and per-client quotas are not invented." },
         ],
       },

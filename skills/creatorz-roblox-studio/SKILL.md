@@ -58,6 +58,7 @@ Reads come back typed: `{t: "Vector3", v: [x, y, z]}`, `{t: "Enum", name: "Neon"
 | `studio_screenshot` | Picture of the Studio window, optionally after framing an instance |
 | `studio_camera`, `studio_select` | Show the user something |
 | `studio_insert_asset` | Insert a Toolbox or owned asset by id |
+| `studio_import_animation` | Exact import of Creatorz clips into a rig: same poses, times, easing, markers; wires the Animator |
 | `studio_register_animation` | Temporary id for a KeyframeSequence, for tests in this Studio only |
 | `studio_publish_animation` | Opens Roblox's upload window for a KeyframeSequence; the user confirms |
 | `studio_undo`, `studio_redo` | Studio's history |
@@ -112,7 +113,13 @@ Without `parent`, assets and effects land in Workspace where the camera looks (o
 - `studsPerVoxel` of the project sets the scale, 0.25 by default: a 32-unit character is 8 studs. An R15 avatar is about 5.5 studs tall.
 
 ### Animations
-Clips arrive baked at 30 fps as KeyframeSequences. In this Studio, `studio_register_animation` gives a temporary id that works in play tests. For a published game the animation must be uploaded to the user's account: `studio_publish_animation` opens the window, the user confirms, and gives you the id. Say so in your summary.
+Clips arrive baked at 30 fps as KeyframeSequences and `send_to_studio` wires them automatically. To put a Creatorz clip on another rig, call `studio_import_animation` with the rig path: it rebuilds the exact KeyframeSequence (poses, times, easing, markers, loop, priority), replaces a clip of the same name and attaches the Animation to the Animator. Never re-key the motion yourself, never rebuild it with TweenService, and never approximate it: the authored clip is the only correct source. On an R15 or custom rig, pass `mapping` (`{ CreatorzPart: Motor6DName }`) so the poses reach the right bones; different bone lengths retarget the motion, so say so instead of promising an identical copy.
+
+In this Studio, the import gives temporary ids that work in play tests. For a published game each animation must be uploaded to the user's account: `studio_publish_animation` opens the window, the user confirms, then gives you the id. Say clearly which ids are temporary and which clips still need publishing.
+
+## Reference images
+
+When the brief carries images, they are the specification. Open every one before touching the place, extract the layout, spacing, type sizes, colours and icon choices, then build with CreatorzUI. After building, take a `studio_screenshot` and compare it with the reference; fix the gaps (alignment, padding, contrast, hierarchy) and check again.
 
 Sounds and effects attached to a clip arrive as KeyframeMarkers named after them: `track:GetMarkerReachedSignal("Sword hit")`.
 

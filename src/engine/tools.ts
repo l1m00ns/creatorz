@@ -39,7 +39,7 @@ import { SOUNDZ_TOOLS } from "./toolsSoundz";
 import { VISUALZ_TOOLS } from "./toolsVisualz";
 import { STUDIO_TOOLS } from "./toolsStudio";
 import { DESIGNZ_TOOLS } from "./toolsDesignz";
-import { MAPZ_TOOLS } from "./toolsMapz";
+import { TEXTURE_TOOLS } from "./toolsTextures";
 
 // ------------------------------------------------------------------------------------------------ types
 export interface ToolImage {
@@ -742,7 +742,7 @@ def({
 });
 
 /** Tools that make no sense inside a batch (they wait, read, export or manage history). */
-const BATCH_DENY = new Set(["batch", "ask_user", "undo", "new_scene", "render_views", "export_asset", "checkpoint", "restore_checkpoint", "validate_asset", "preview_animation", "analyze_model", "get_section", "transform_model", "render_sound", "render_effect", "list_sounds", "list_effects", "send_to_studio", "studio_run_luau", "mapz_build", "studio_playtest", "studio_screenshot"]);
+const BATCH_DENY = new Set(["batch", "ask_user", "undo", "new_scene", "render_views", "export_asset", "checkpoint", "restore_checkpoint", "validate_asset", "preview_animation", "analyze_model", "get_section", "transform_model", "render_sound", "render_effect", "list_sounds", "list_effects", "send_to_studio", "studio_import_animation", "studio_run_luau", "studio_playtest", "studio_screenshot"]);
 
 def({
   name: "batch",
@@ -2601,6 +2601,12 @@ def({
       scale: num("Units per voxel"),
       includeAnimations: bool("Include animations (default true)"),
       center: en(["bottom", "center", "none"], "Re-center the asset (default bottom: feet at origin)"),
+      fps: num("Video: frame rate (24, 30 or 60)"),
+      video_width: int("Video: width in pixels (default 1280)"),
+      video_height: int("Video: height in pixels (default 720)"),
+      video_clip_seconds: num("Video: seconds shown per animation (default 5)"),
+      video_title: bool("Video: include the title card (default true)"),
+      video_outro: bool("Video: include the end card (default true)"),
     },
     ["format"],
   ),
@@ -2610,6 +2616,12 @@ def({
     if (typeof a.scale === "number") opts.scale = a.scale;
     if (typeof a.includeAnimations === "boolean") opts.includeAnimations = a.includeAnimations;
     if (a.center) opts.center = a.center;
+    if (typeof a.fps === "number") opts.fps = a.fps;
+    if (typeof a.video_width === "number") opts.videoWidth = a.video_width;
+    if (typeof a.video_height === "number") opts.videoHeight = a.video_height;
+    if (typeof a.video_clip_seconds === "number") opts.videoClipSeconds = a.video_clip_seconds;
+    if (typeof a.video_title === "boolean") opts.videoTitle = a.video_title;
+    if (typeof a.video_outro === "boolean") opts.videoOutro = a.video_outro;
     if (FORMATS.find((f) => f.id === fmt)?.roblox && opts.scale === undefined) opts.scale = doc.project.settings.studsPerVoxel;
     const files = await buildExportFiles(doc.project, fmt, opts);
     let dir = a.directory as string | undefined;
@@ -2706,7 +2718,7 @@ def({
   },
 });
 
-TOOLS.push(...ANIMATORZ_TOOLS, ...SOUNDZ_TOOLS, ...VISUALZ_TOOLS, ...STUDIO_TOOLS, ...DESIGNZ_TOOLS, ...MAPZ_TOOLS);
+TOOLS.push(...TEXTURE_TOOLS, ...ANIMATORZ_TOOLS, ...SOUNDZ_TOOLS, ...VISUALZ_TOOLS, ...STUDIO_TOOLS, ...DESIGNZ_TOOLS);
 
 export const TOOL_MAP = new Map(TOOLS.map((t) => [t.name, t]));
 
@@ -2715,7 +2727,7 @@ const PIXEL_ONLY = new Set([
   "place_voxels", "box", "sphere", "cylinder", "line", "tube", "torus", "wedge", "pyramid", "blueprint", "pixel_art", "paint_surface", "recolor", "gradient",
   "noise_texture", "auto_shade", "mirror", "transform_voxels", "scale_voxels", "clone_region", "hollow", "remove_floating", "get_slice", "get_voxels", "reassign_voxels",
 ]);
-const MESH_ONLY = new Set(["add_shapes", "update_shapes", "duplicate_shapes", "delete_shapes", "list_shapes"]);
+const MESH_ONLY = new Set(["add_shapes", "update_shapes", "duplicate_shapes", "delete_shapes", "list_shapes", "create_texture", "apply_texture", "list_textures"]);
 
 export function toolAllowed(name: string, mode: AssetMode) {
   return mode === "pixel" ? !MESH_ONLY.has(name) : !PIXEL_ONLY.has(name);

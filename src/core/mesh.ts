@@ -17,17 +17,17 @@ export function segmentsFor(kind: ShapeKind, mode: AssetMode, s?: number) {
   switch (kind) {
     case "cylinder":
     case "cone":
-      return low ? 8 : 40;
-    case "capsule":
-      return low ? 8 : 28;
-    case "torus":
-      return low ? 6 : 20;
-    case "lathe":
       return low ? 8 : 48;
-    case "sphere":
-      return low ? 10 : 40;
-    default:
+    case "capsule":
       return low ? 8 : 32;
+    case "torus":
+      return low ? 6 : 24;
+    case "lathe":
+      return low ? 8 : 56;
+    case "sphere":
+      return low ? 10 : 48;
+    default:
+      return low ? 8 : 36;
   }
 }
 
@@ -46,6 +46,11 @@ export function normalizeShape(raw: Partial<MeshShape> & { kind: ShapeKind }, mo
     emissiveIntensity: raw.mat?.emissiveIntensity === undefined ? undefined : Math.max(0, Math.min(20, raw.mat.emissiveIntensity)),
     opacity: raw.mat?.opacity === undefined ? undefined : Math.max(0.05, Math.min(1, raw.mat.opacity)),
     flat: raw.mat?.flat,
+    map: typeof raw.mat?.map === "string" ? raw.mat.map : undefined,
+    normalMap: typeof raw.mat?.normalMap === "string" ? raw.mat.normalMap : undefined,
+    uvScale: Array.isArray(raw.mat?.uvScale) && raw.mat.uvScale.length === 2 && raw.mat.uvScale.every((n) => typeof n === "number" && Number.isFinite(n))
+      ? [Math.max(0.01, Math.min(64, raw.mat.uvScale[0])), Math.max(0.01, Math.min(64, raw.mat.uvScale[1]))]
+      : undefined,
   };
   const s: MeshShape = {
     id: raw.id ?? uid("s_"),

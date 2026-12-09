@@ -49,7 +49,18 @@ In **Low Poly**, keep roughness ≥ 0.6 on most things (facets read better) and 
 - Desaturate large areas, saturate small focal details.
 - Check value contrast in `render_views`: neighbouring regions must not merge.
 
-## 4. Updating materials
+## 4. Complete procedural textures
+A shape can carry a real colour map and normal map. Generate both with `create_texture`, apply with `apply_texture`.
+
+- Presets: `wood`, `metal`, `stone`, `brick`, `marble`, `fabric`, `leather`, `skin`, `scales`, `rust`, `camo`, `concrete`, `grass`, `sand`, `snow`, `lava`, `water`, `neon`, `circuit`, `clouds`, `gradient`, `noise`, `custom`.
+- `colors` is the palette (dark → light). `scale` changes the feature size, `seed` gives another take, `contrast` punches the pattern, `relief` controls the normal map.
+- `layers` paint over the preset: `[{pattern:"spots",color:"#4f6b3a",opacity:0.5,scale:1.4}, {pattern:"cracks",color:"#2b2119",opacity:0.4,scale:0.8}]`. Up to 6. Use `custom` for a texture made only from layers.
+- Apply to a region, not the whole asset: `apply_texture(texture:"Mossy stone", ids:["Wall"], uv_scale:[3,2])`. Reset with `clear: true`.
+- By default applying resets the shape colour to white so the map is true; pass `keep_color: true` to tint it.
+- Texture repeats are per shape. Too-small features shimmer: lower `uv_scale` or raise `scale`.
+- GLB keeps the maps; `rbxmx` Parts and the Roblox plugin tree do not. Ship textured assets through the 3D Importer.
+
+## 5. Updating materials
 - One region: `update_shapes(ids: [...], set: {color, roughness, metalness})`.
 - Whole part: `update_shapes(ids: ["*"], part: "Armor", set: {color: "#c9d1d9", metalness: 1, roughness: 0.32})`.
 - Glow: `set: {emissive: "#ff6b35", emissive_intensity: 3}`; remove glow with `emissive: ""`.

@@ -716,6 +716,7 @@ local Workspace = game:GetService("Workspace")
 
 local Values = require(script.Parent.Values)
 local Runner = require(script.Parent.Runner)
+local Builder = require(script.Parent.Builder)
 
 local Rpc = {}
 local pluginRef = nil
@@ -781,7 +782,8 @@ function Rpc.info()
 		mode = RunService:IsRunMode() and "run" or (RunService:IsRunning() and "play" or "edit"),
 		selection = selected,
 		camera = camera and Values.encode(camera.CFrame) or nil,
-		version = pluginRef and pluginRef.Name or nil,
+		version = "2.0.2",
+		pluginName = pluginRef and pluginRef.Name or nil,
 	}
 end
 
@@ -1211,6 +1213,141 @@ function Rpc.register_animation(p)
 		anim.AnimationId = id
 		anim.Parent = p.parent and Values.resolve(p.parent) or kfs.Parent
 		return { path = Values.pathOf(anim), animationId = id, temporary = true }
+	end)
+end
+
+-- AnimSaves is an ObjectValue pointing at a folder in modern rigs, and a plain folder in older ones.
+local function clipFolder(saves)
+	local value = saves:IsA("ObjectValue") and saves.Value or nil
+	if value and value:IsA("Folder") then
+		return value
+	end
+	return saves
+end
+
+-- Registers the KeyframeSequences already inside a rig's AnimSaves and attaches an Animation to its
+-- Animator. These ids work in this Studio; publishing is the separate, user-confirmed step.
+function Rpc.wire_animations(p)
+	return recorded("Animations", function()
+		local model = Values.resolve(p.path)
+		local saves = model:FindFirstChild("AnimSaves")
+		if not saves then
+			return { clips = {}, note = "This model has no AnimSaves: nothing to wire." }
+		end
+		local animator = model:FindFirstChildWhichIsA("Animator", true)
+		if not animator then
+			error("No Animator under " .. Values.pathOf(model) .. ". Send the asset from Creatorz again, or add an AnimationController with an Animator.")
+		end
+		local container = clipFolder(saves)
+		local wanted = nil
+		if p.names then
+			wanted = {}
+			for _, name in ipairs(p.names) do
+				wanted[name] = true
+			end
+		end
+		local out = {}
+		for _, kfs in ipairs(container:GetChildren()) do
+			if kfs:IsA("KeyframeSequence") and (not wanted or wanted[kfs.Name]) then
+				for _, old in ipairs(animator:GetChildren()) do
+					if old:IsA("Animation") and old.Name == kfs.Name then
+						old:Destroy()
+					end
+				end
+				local id = KeyframeSequenceProvider:RegisterKeyframeSequence(kfs)
+				local anim = Instance.new("Animation")
+				anim.Name = kfs.Name
+				anim.AnimationId = id
+				anim.Parent = animator
+				table.insert(out, { name = kfs.Name, animationId = id, path = Values.pathOf(anim), temporary = true })
+			end
+		end
+		return { clips = out, animator = Values.pathOf(animator), saves = Values.pathOf(saves) }
+	end)
+end
+
+-- Imports clips built by Creatorz into an existing rig, exactly as authored: it rebuilds each
+-- KeyframeSequence (poses, times, easing, markers), replaces a clip of the same name, registers it
+-- and attaches the Animation to the rig's Animator. Nothing is re-keyed by hand.
+function Rpc.import_animation(p)
+	return recorded("Import animation", function()
+		local rig = Values.resolve(p.target)
+		local model = rig:IsA("Model") and rig or rig:FindFirstAncestorOfClass("Model")
+		if not model then
+			error("Import into a Model rig, such as Workspace.Dragon, not " .. Values.pathOf(rig) .. ".")
+		end
+		local animator = rig:IsA("Animator") and rig or rig:FindFirstChildWhichIsA("Animator", true)
+		if not animator then
+			error(Values.pathOf(rig) .. " has no Animator. Send the rig from Creatorz once, or add an AnimationController with an Animator.")
+		end
+		local saves = model:FindFirstChild("AnimSaves")
+		if saves and not (saves:IsA("ObjectValue") or saves:IsA("Folder")) then
+			error(Values.pathOf(saves) .. " is a " .. saves.ClassName .. ": AnimSaves must be an ObjectValue or a Folder.")
+		end
+		if not saves then
+			saves = Instance.new("ObjectValue")
+			saves.Name = "AnimSaves"
+			saves.Parent = model
+		end
+		local container = clipFolder(saves)
+		local motors = {}
+		for _, inst in ipairs(model:GetDescendants()) do
+			if inst:IsA("Motor6D") then
+				motors[inst.Name] = true
+			end
+		end
+		local clips, missing = {}, {}
+		for _, spec in ipairs(p.clips or {}) do
+			if type(spec) ~= "table" or not spec.ClassName then
+				error("Every clip needs an instance tree")
+			end
+			local name = spec.Name or "Animation"
+			local old = container:FindFirstChild(name)
+			if old and p.replace ~= false then
+				old:Destroy()
+			end
+			local node = Builder.build(spec)
+			if p.mapping then
+				for _, pose in ipairs(node:GetDescendants()) do
+					if pose:IsA("Pose") and p.mapping[pose.Name] then
+						pose.Name = p.mapping[pose.Name]
+					end
+				end
+			end
+			node.Parent = container
+			for _, pose in ipairs(node:GetDescendants()) do
+				if pose:IsA("Pose") and pose.Name ~= "RootPart" and not motors[pose.Name] then
+					table.insert(missing, pose.Name)
+				end
+			end
+			for _, other in ipairs(animator:GetChildren()) do
+				if other:IsA("Animation") and other.Name == name then
+					other:Destroy()
+				end
+			end
+			local id = KeyframeSequenceProvider:RegisterKeyframeSequence(node)
+			local anim = Instance.new("Animation")
+			anim.Name = name
+			anim.AnimationId = id
+			anim.Parent = animator
+			table.insert(clips, { name = name, animationId = id, path = Values.pathOf(anim), keyframes = #node:GetChildren() })
+		end
+		if #missing > 0 then
+			table.sort(missing)
+			for i = #missing, 2, -1 do
+				if missing[i] == missing[i - 1] then
+					table.remove(missing, i)
+				end
+			end
+		end
+		return {
+			clips = clips,
+			animator = Values.pathOf(animator),
+			saves = Values.pathOf(saves),
+			missingBones = missing,
+			temporary = true,
+			note = "Ids work in this Studio only. Publish each clip (studio_publish_animation) to use it in a published game.",
+		}
 	end)
 end
 

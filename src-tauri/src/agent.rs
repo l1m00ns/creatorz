@@ -2,6 +2,7 @@
 //! per-project workspace containing the Creatorz skills, instructions and MCP configuration, and
 //! streams their JSONL output to the webview as `agent://event`.
 
+use base64::Engine as _;
 use serde::Deserialize;
 use serde_json::json;
 use std::{collections::HashMap, path::PathBuf, process::Stdio, sync::Arc, sync::Mutex};
@@ -26,6 +27,14 @@ pub struct BlenderCfg {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ReferenceImage {
+    pub name: String,
+    pub mime_type: String,
+    pub data: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct AgentStartRequest {
     pub run_id: String,
     pub provider: String,
@@ -37,6 +46,8 @@ pub struct AgentStartRequest {
     pub permission_mode: Option<String>,
     pub resume_session: Option<String>,
     pub instructions: String,
+    #[serde(default)]
+    pub images: Vec<ReferenceImage>,
     pub executable: Option<String>,
     #[serde(default)]
     pub disabled_skills: Vec<String>,
@@ -85,6 +96,45 @@ pub async fn agent_start(
     }
     let workspace = storage::workspaces_dir(&app)?.join(&req.project_id);
     std::fs::create_dir_all(&workspace).map_err(|e| e.to_string())?;
+
+    // Reference images: the CLIs can only see files, so write them into the workspace and
+    // point the prompt at them. Oversized or invalid images are skipped, never silently wrong.
+    let mut prompt = req.prompt.clone();
+    if !req.images.is_empty() {
+        let dir = workspace.join("references");
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let mut files: Vec<PathBuf> = vec![];
+        for (i, img) in req.images.iter().enumerate() {
+            let ext = match img.mime_type.as_str() {
+                "image/png" => "png",
+                "image/webp" => "webp",
+                "image/gif" => "gif",
+                _ => "jpg",
+            };
+            let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(img.data.as_bytes()) else { continue };
+            if bytes.is_empty() || bytes.len() > 8 * 1024 * 1024 {
+                continue;
+            }
+            let safe: String = img
+                .name
+                .chars()
+                .filter(|c| c.is_ascii_alphanumeric() || *c == '.' || *c == '-' || *c == '_')
+                .take(64)
+                .collect();
+            let name = if safe.is_empty() { format!("reference.{ext}") } else { safe };
+            let file = dir.join(format!("{}-{name}", i + 1));
+            if std::fs::write(&file, &bytes).is_ok() {
+                files.push(file);
+            }
+        }
+        if !files.is_empty() {
+            prompt.push_str("\n\n## Attached reference images\nThe user attached images: they are the specification, not decoration. Open every file before you act and keep it in view while you work.\n");
+            for f in &files {
+                prompt.push_str(&format!("- {}\n", f.display()));
+            }
+            prompt.push_str("Clone them faithfully: layout, spacing, type, colour, icons and proportions. Compare your result with them before finishing; when the brief is vague, the images decide.\n");
+        }
+    }
 
     // skills + instructions
     let mut disabled = req.disabled_skills.clone();
@@ -258,7 +308,6 @@ pub async fn agent_start(
     }
 
     if let Some(mut stdin) = child.stdin.take() {
-        let prompt = req.prompt.clone();
         tauri::async_runtime::spawn(async move {
             let _ = stdin.write_all(prompt.as_bytes()).await;
             let _ = stdin.flush().await;

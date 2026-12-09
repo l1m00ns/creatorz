@@ -7,6 +7,7 @@ import type { Project } from "../core/types";
 import { bakeClip, eulerToQuat } from "../core/anim";
 import { DEFAULT_EXPORT_OPTIONS, FORMATS, safeFileName, type ExportFile, type ExportFormat, type ExportOptions } from "../core/export";
 import { buildProjectGroup } from "./geometry";
+import { preloadShapeTextures } from "./shapes";
 
 /**
  * Export of Low Poly / Normal assets (and any project with mesh shapes) through the three.js
@@ -101,6 +102,8 @@ export async function exportMeshProject(project: Project, format: ExportFormat, 
     throw new Error(`${info.label} only works for Pixel (voxel) assets. Export Low Poly / Normal assets as GLB (Roblox 3D Importer, Blender, Unity, Godot), OBJ, STL or PLY.`);
   const opts: ExportOptions = { ...DEFAULT_EXPORT_OPTIONS, scale: info.defaultScale, ...options };
   const stem = safeFileName(project.meta.name);
+  // GLTFExporter reads texture.image: make sure every procedural map is decoded before building.
+  if (format === "glb" || format === "gltf") await preloadShapeTextures(project);
   const { root, built, names } = prepareScene(project, opts);
   try {
     switch (format) {

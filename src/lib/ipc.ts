@@ -40,6 +40,8 @@ export interface AgentStartRequest {
   permissionMode?: string | null;
   resumeSession?: string | null;
   instructions: string;
+  /** Reference images, decoded and written into the agent workspace by the backend */
+  images?: { name: string; mimeType: string; data: string }[];
   executable?: string | null;
   disabledSkills: string[];
   blender?: { enabled: boolean; command: string; args: string[] } | null;

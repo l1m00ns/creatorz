@@ -1,9 +1,9 @@
 import * as THREE from "three";
 import type { EffectDef, ModelMaterial, Project, SoundDef } from "../core/types";
-import { effectTree, projectTree, type GeometryBucket, type LayerBake, type TreeNode } from "../core/export/robloxTree";
+import { effectTree, keyframeSequence, projectTree, type GeometryBucket, type LayerBake, type TreeNode } from "../core/export/robloxTree";
 import { bakeLayer } from "./vfx";
 import { bytesToBase64 } from "../core/png";
-import { modeOf } from "../core/project";
+import { modeOf, topoParts } from "../core/project";
 import { ipc, onStudioResult, type StudioResult } from "../lib/ipc";
 import { useApp } from "../store/app";
 import { trackActivity, type StudioActivity } from "../store/studioLink";
@@ -222,6 +222,10 @@ function describe(kind: "tree" | "asset" | "rpc", name: string, payload: unknown
     case "register_animation":
     case "publish_animation":
       return { kind: "change", label: name === "register_animation" ? "Register animation" : "Publish animation", detail: p.path, path: p.path };
+    case "wire_animations":
+      return { kind: "change", label: "Wire animations", detail: p.path, path: p.path };
+    case "import_animation":
+      return { kind: "change", label: "Import animations", detail: p.target, path: p.target };
     case "undo":
     case "redo":
       return { kind: "change", label: name === "undo" ? "Undo" : "Redo" };
@@ -325,19 +329,74 @@ const landed = (r: StudioResult) => {
  */
 export async function sendAsset(project: Project, place: Placement = {}) {
   const name = project.meta.name;
-  if (project.model && cloudKey()) {
+  const clips = project.animations.filter((c) => Object.values(c.tracks).some((k) => k.length));
+  const textured = project.parts.some((p) => p.shapes?.some((s) => s.mat.map));
+  // A GLB carries colour + normal maps; the plugin tree (MeshPart + VertexColor) cannot. A textured
+  // shape asset therefore takes the same Open Cloud path as an imported model.
+  if ((project.model || textured) && cloudKey()) {
     const files = await buildExportFiles(project, "glb", { scale: useApp.getState().settings.export.studsPerVoxel, center: "bottom", includeAnimations: true, forward: "-z" });
     const main = files[0];
     const data = typeof main.data === "string" ? new TextEncoder().encode(main.data) : main.data;
     if (data.length > 20 * 1024 * 1024) throw new Error("This model is over the 20 MB upload limit.");
     const assetId = await upload("Model", name, main.name, "model/gltf-binary", data);
-    return landed(await send("asset", name, { assetId, ...place }));
+    const result = await send("asset", name, { assetId, ...place });
+    const path = (result.data as { path?: string } | undefined)?.path;
+    if (path && clips.length) {
+      // The GLB keeps skin weights and textures, but its clips are not guaranteed to survive the
+      // importer: rebuild the authored KeyframeSequences and wire them to whatever Animator it has.
+      try {
+        const imported = await importClips(project, path, undefined, true, useApp.getState().settings.export.studsPerVoxel || project.settings.studsPerVoxel || 0.25, undefined);
+        const ids = imported.clips.map((c) => `${c.name} ${c.animationId}`).join(", ");
+        return `${result.message} Clips imported exactly as authored: ${ids}. These ids work in this Studio; publish each clip for a published game.`;
+      } catch (e) {
+        return `${result.message} The model is in, but its clips could not be wired: ${e instanceof Error ? e.message : String(e)} Use studio_import_animation on the rig once it has an Animator.`;
+      }
+    }
+    return landed(result);
   }
   const geometry = new Map<string, GeometryBucket[]>();
   shapeGeometry(project, geometry);
   await modelGeometry(project, geometry);
   const studsPerUnit = project.settings.studsPerVoxel || 0.25;
-  return landed(await send("tree", name, { ...projectTree(project, { studsPerUnit, geometry }), ...place }));
+  const result = await send("tree", name, { ...projectTree(project, { studsPerUnit, geometry }), ...place });
+  const path = (result.data as { path?: string } | undefined)?.path;
+  if (path && clips.length) {
+    try {
+      const wired = (await studioRpc("wire_animations", { path }, 90_000)) as { clips?: { name: string; animationId: string }[] };
+      const ids = (wired.clips ?? []).map((c) => `${c.name} ${c.animationId}`).join(", ");
+      return `${result.message} Clips wired exactly as authored to the Animator: ${ids || "none"}. These ids work in this Studio; publish each clip for a published game.${textured ? " Custom textures are not carried by Part geometry: add an Open Cloud key or export the GLB to keep them." : ""}`;
+    } catch (e) {
+      return `${result.message} The clips are in AnimSaves but could not be registered: ${e instanceof Error ? e.message : String(e)}${textured ? " Custom textures are not carried by Part geometry: add an Open Cloud key or export the GLB to keep them." : ""}`;
+    }
+  }
+  return `${landed(result)}${textured ? " Custom textures are not carried by Part geometry: add an Open Cloud key or export the GLB to keep them." : ""}`;
+}
+
+/**
+ * Imports the project's clips into a rig, exactly as authored: same poses, times, easing, markers,
+ * loop and priority. The plugin rebuilds each KeyframeSequence and wires the Animation.
+ */
+export async function importClips(
+  project: Project,
+  target: string,
+  clip?: string,
+  replace = true,
+  studsPerUnit = project.settings.studsPerVoxel || 0.25,
+  mapping?: Record<string, string>,
+) {
+  const parts = topoParts(project).filter((p) => p.visible);
+  const wanted = clip?.trim().toLowerCase();
+  const clips = project.animations.filter(
+    (c) => (!wanted || c.name.toLowerCase() === wanted) && Object.values(c.tracks).some((k) => k.length),
+  );
+  if (!clips.length) throw new Error(wanted ? `No animation clip named "${clip}" in this project.` : "This project has no animation clips with keyframes.");
+  const nodes = clips.map((c) => keyframeSequence(project, c, parts, studsPerUnit));
+  return studioRpc("import_animation", { target, clips: nodes, replace, mapping }, 180_000) as Promise<{
+    clips: { name: string; animationId: string; path: string; keyframes: number }[];
+    animator: string;
+    missingBones?: string[];
+    note?: string;
+  }>;
 }
 
 /** A short key for a texture, so the plugin uploads the same pixels only once. */

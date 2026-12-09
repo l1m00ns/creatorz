@@ -7,12 +7,23 @@ description: The Normal mode (beta) workflow: smooth-shaded 3D assembled from pa
 
 Normal mode makes smooth, physically shaded assets. You still **assemble parametric shapes**: you cannot sculpt or subdivide freely: so aim for a clean **stylized / hard-surface** result (a good mobile game or a product render), not photorealism.
 
+The renderer now gives every mesh a studio environment, soft shadows, ACES tone mapping and automatic chamfers on boxes. Use that: silhouette, bevels and surface breakup matter more than piling on primitives.
+
 ## 1. Settings that make it look "real 3D"
-- Segments: 32-48 for visible round shapes, 24 for small ones, 64 for hero pieces (wheels, goblets, helmets). Spheres: default 40 × 28.
+- Segments: 32-48 for visible round shapes, 24 for small ones, 64 for hero pieces (wheels, goblets, helmets). The default is already 48/56 in Normal; only raise it for a close-up hero piece.
 - **Bevel every visible box** (`bevel` 0.05-0.2): perfectly sharp edges look fake under smooth lighting.
 - Extrudes with `bevel` 0.03-0.1 for blades, plates, logos.
 - Materials from creatorz-pbr-materials: metals have `metalness: 1`; most things `metalness: 0` with roughness doing the work.
+- Surface pass: `create_texture` + `apply_texture` on the large readable zones, then tint with `color` if needed (`keep_color`).
 - Lights: `emissive` + `emissive_intensity` 1.5-4 for lamps, screens, magic, lava (bloom picks it up).
+
+## 1b. Real surface detail with textures
+A smooth shape with one flat colour reads as a toy. For wood, metal, stone, brick, fabric, leather, skin, scales, rust, concrete, grass, sand, snow, lava, water, neon, circuits or clouds, create a **complete procedural texture** (colour + matching normal map) with `create_texture`, then `apply_texture` it:
+- Use `scale` for feature size and `uv_scale` for repeats. A 2-unit panel wants 1-2 repeats; a 20-unit wall wants 4-8.
+- `relief` 0.5-0.9 for stone, rust, fabric and bark; 0.2-0.4 for painted metal and plastic.
+- `layers` with `spots`, `scratches`, `cracks`, `stripes` or `grain` turn a preset into something specific (mossy stone, scratched paint, weathered hull).
+- Textures are UV-mapped on primitives. On a custom `mesh` without UVs, keep the texture abstract or use vertex colours instead.
+- Texture maps survive **GLB** export and the Roblox 3D Importer; `rbxmx` Parts and the plugin tree cannot carry them. For a textured Roblox asset, send it as GLB or use the 3D Importer.
 
 ## 2. Workflow
 1. Blockout with the main volumes (one `batch`), parts and pivots in place → `render_views`.
@@ -36,12 +47,13 @@ Normal mode makes smooth, physically shaded assets. You still **assemble paramet
 - Avoid realistic faces, fur and cloth folds: say so in your summary if the user asked for them, and deliver the stylized version.
 
 ## 5. Beta limits: be honest
-- No sculpting, booleans or UV textures: detail comes from geometry and materials.
+- No sculpting or booleans: detail comes from geometry, materials and procedural textures. Custom meshes have no authored UVs, so textures on them are approximate.
 - Very organic subjects (realistic animals, humans) will look stylized.
 - If a request clearly needs sculpted realism, mention briefly that Low Poly or a stylized take may give a cleaner result, then do your best.
 
 ## 6. Checklist
-- Visible edges bevelled, segments high enough that round things look round in `render_views`.
+- Visible edges bevelled (boxes are auto-chamfered in Normal), segments high enough that round things look round in `render_views`.
+- At least the large surfaces carry a texture or a deliberate two-tone material break; no giant single flat colour.
 - Materials physically plausible (no metalness 0.5 except worn/painted metal), roughness varied.
 - Nothing floating, nothing gapped, centered, grounded (`validate_asset`).
 - Triangles reasonable (< 120k): lower segments on small, far or hidden parts.

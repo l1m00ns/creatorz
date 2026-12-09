@@ -2,6 +2,7 @@ import * as THREE from "three";
 import type { Project } from "../core/types";
 import { clipTime, posesAt } from "../core/anim";
 import { buildProjectGroup } from "./geometry";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 
 export type ViewName = "front" | "back" | "left" | "right" | "top" | "bottom" | "iso" | "iso_back" | "iso_left";
 
@@ -26,7 +27,8 @@ function getRenderer() {
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.NeutralToneMapping;
     renderer.toneMappingExposure = 1.0;
-    renderer.shadowMap.enabled = false;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   }
   return renderer;
 }
@@ -56,15 +58,31 @@ export async function renderViews(project: Project, opts: RenderOptions = {}): P
   const poses = posesAt(clip, clip ? clipTime(clip, opts.time ?? 0) : 0);
   const built = buildProjectGroup(project, poses, { onlyParts: opts.partIds?.length ? new Set(opts.partIds) : undefined });
 
+  const mesh = project.parts.some((p) => p.shapes?.length);
+  r.toneMapping = mesh ? THREE.ACESFilmicToneMapping : THREE.NeutralToneMapping;
+  r.toneMappingExposure = mesh ? 1.05 : 1;
+
   const scene = new THREE.Scene();
   scene.add(built.root);
-  scene.add(new THREE.HemisphereLight(0xffffff, 0x8890a0, 1.25));
-  const key = new THREE.DirectionalLight(0xffffff, 1.55);
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x8890a0, mesh ? 0.85 : 1.25));
+  const key = new THREE.DirectionalLight(0xffffff, mesh ? 2.1 : 1.55);
+  key.castShadow = mesh;
   scene.add(key);
   scene.add(key.target);
-  const fill = new THREE.DirectionalLight(0xdfe8ff, 0.45);
+  const fill = new THREE.DirectionalLight(0xdfe8ff, mesh ? 0.7 : 0.45);
   scene.add(fill);
   scene.add(fill.target);
+  const rim = new THREE.DirectionalLight(0xb9c8ff, mesh ? 0.6 : 0);
+  scene.add(rim);
+  scene.add(rim.target);
+  let env: THREE.Texture | null = null;
+  if (mesh) {
+    const pmrem = new THREE.PMREMGenerator(r);
+    env = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+    scene.environment = env;
+    scene.environmentIntensity = 1.0;
+    pmrem.dispose();
+  }
 
   built.root.updateMatrixWorld(true);
   const box = new THREE.Box3().setFromObject(built.root);
@@ -72,6 +90,27 @@ export async function renderViews(project: Project, opts: RenderOptions = {}): P
   const center = box.getCenter(new THREE.Vector3());
   const sizeV = box.getSize(new THREE.Vector3());
   const radius = Math.max(1.5, sizeV.length() / 2);
+
+  if (mesh) {
+    key.shadow.mapSize.set(2048, 2048);
+    key.shadow.camera.left = -radius * 3;
+    key.shadow.camera.right = radius * 3;
+    key.shadow.camera.top = radius * 3;
+    key.shadow.camera.bottom = -radius * 3;
+    key.shadow.camera.near = 0.1;
+    key.shadow.camera.far = radius * 12;
+    key.shadow.bias = -0.0004;
+    key.shadow.normalBias = 0.02;
+  }
+  const shadowPlane = mesh && !opts.transparent
+    ? new THREE.Mesh(new THREE.PlaneGeometry(radius * 30, radius * 30), new THREE.ShadowMaterial({ opacity: 0.34 }))
+    : null;
+  if (shadowPlane) {
+    shadowPlane.rotation.x = -Math.PI / 2;
+    shadowPlane.position.set(center.x, box.min.y - 0.003, center.z);
+    shadowPlane.receiveShadow = true;
+    scene.add(shadowPlane);
+  }
 
   let grid: THREE.GridHelper | null = null;
   if (opts.grid !== false) {
@@ -109,6 +148,8 @@ export async function renderViews(project: Project, opts: RenderOptions = {}): P
     key.target.position.copy(center);
     fill.position.copy(center).add(new THREE.Vector3(-dir.x, -0.3, -dir.z).multiplyScalar(radius * 4));
     fill.target.position.copy(center);
+    rim.position.copy(center).add(new THREE.Vector3(-dir.x * 1.2 - 0.5, 0.8, -dir.z * 1.2 + 0.6).multiplyScalar(radius * 4));
+    rim.target.position.copy(center);
     if (grid) grid.visible = v !== "bottom";
     r.setClearColor(0x000000, 0);
     r.render(scene, cam);
@@ -130,6 +171,11 @@ export async function renderViews(project: Project, opts: RenderOptions = {}): P
   });
 
   built.dispose();
+  env?.dispose();
+  if (shadowPlane) {
+    shadowPlane.geometry.dispose();
+    (shadowPlane.material as THREE.Material).dispose();
+  }
   const dataUrl = out.toDataURL("image/png");
   return { dataUrl, base64: dataUrl.slice(dataUrl.indexOf(",") + 1), width: out.width, height: out.height };
 }

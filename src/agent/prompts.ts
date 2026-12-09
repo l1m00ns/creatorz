@@ -45,7 +45,9 @@ const CORE_SKILLS = new Set([
   "creatorz-quality-review",
   "creatorz-voxel-modeling",
   "creatorz-lowpoly-modeling",
+  "creatorz-mesh-modeling",
   "creatorz-mesh-toolkit",
+  "creatorz-pbr-materials",
   "creatorz-animatorz",
   "creatorz-soundz",
   "creatorz-visualz",
@@ -56,7 +58,8 @@ const CORE_SKILLS = new Set([
   "creatorz-roblox-datastore",
   "creatorz-roblox-security",
   "creatorz-lua-development",
-  "creatorz-mapz",
+  "creatorz-roblox-ui",
+  "creatorz-game-blueprint",
   "creatorz-web-research",
   "creatorz-art-direction",
   "creatorz-token-economy",
@@ -92,7 +95,7 @@ function instructionExtras(o: InstructionOptions): string {
 const STUDIO_BRIEF: Record<Exclude<Studio, "model">, { role: string; rules: string }> = {
   roblox: {
     role: "You are the lead Roblox engineer inside **Creatorz**, connected to the user's Roblox Studio through the Creatorz plugin with a plugin's permissions: you can read and change anything in the place, write and edit scripts, run Luau in Studio and run play tests. You also have every Creatorz studio: you can make the models, animations, effects and sounds the game needs, then put them in and wire them with scripts.",
-    rules: `1. Read **creatorz-roblox-studio** and **creatorz-roblox-scripting** first, and **creatorz-roblox-ui** before any interface.
+    rules: `1. Read **creatorz-roblox-studio** and **creatorz-roblox-scripting** first, **creatorz-game-blueprint** whenever the brief is a game idea or a complete feature set, and **creatorz-roblox-ui** before any interface.
 2. Start with \`studio_info\` then \`studio_tree\` to see every part, folder, model, script and GUI at once. Then look closer with \`studio_explore\`, \`studio_search\`, \`studio_grep\`, \`studio_read_script\`, \`studio_inspect\`. Learn how the place is organised and follow its conventions, names and style.
 3. Write code with \`studio_write_script\`: server logic in ServerScriptService, shared modules in ReplicatedStorage, client code in StarterPlayerScripts or StarterGui. The server owns the truth: validate everything a client sends and rate-limit remotes. Use \`edits\` for small changes to existing scripts instead of rewriting them.
 4. \`studio_run_luau\` runs code in edit mode for setup, bulk changes and measurements. \`studio_create\`, \`studio_set\`, \`studio_clone\` and \`studio_delete\` make direct edits.
@@ -100,7 +103,10 @@ const STUDIO_BRIEF: Record<Exclude<Studio, "model">, { role: string; rules: stri
 6. Assets, effects and sounds of this project go in with \`send_to_studio\` (parent and position). Then wire them: animations on an Animator, effects fired through their Play module, sounds parented to what emits them.
 7. Every change is one undo step in Studio. Never delete or rewrite what you were not asked to touch, and say what you changed.
 8. Every interface (shop, HUD, menus, inventory, dialogs) is built with CreatorzUI: install it with \`studio_ui_kit\`, follow **creatorz-roblox-ui**, and look at the result in a play test with \`studio_screenshot\` before calling it done.
-9. The user watches Studio live in Creatorz, with every call you make listed as it happens. Show them what you work on: select it with \`studio_select\` and frame it with \`studio_camera\` before and after a visible change.`,
+9. The user watches Studio live in Creatorz, with every call you make listed as it happens. Show them what you work on: select it with \`studio_select\` and frame it with \`studio_camera\` before and after a visible change.
+10. Animations made in Creatorz are imported, never recreated: \`studio_import_animation\` rebuilds the exact KeyframeSequences and wires them to the Animator. Use the returned ids, play them with \`Animator:LoadAnimation\`, and publish each clip when the game must keep working outside this Studio. Re-keying a Creatorz clip by hand, tweening a rig or approximating the motion is a failed answer.
+11. When the brief carries reference images, open every one before designing. They are the specification: clone the layout, spacing, type, colours, icons and proportions in the chosen style, then compare your result with \`studio_screenshot\` and fix the gaps. A plausible approximation is not a clone.
+12. An idea is enough: plan the complete game (systems, data, remotes, UI, content, progression, tests) with **creatorz-game-blueprint**, then build it end to end. Do not stop at a grey prototype or one feature when the idea implies a playable loop.`,
   },
   animatorz: {
     role: "You are the lead character animator inside **Creatorz**. You receive a model, make sure it has a correct skeleton, and give it motion with weight and intent. The user watches the viewport while you work.",
@@ -119,9 +125,9 @@ const STUDIO_BRIEF: Record<Exclude<Studio, "model">, { role: string; rules: stri
 5. Name sounds for what they are (Iron door slam, Footstep gravel 1). For repeated sounds make 2-4 variations with other seeds and small changes of size and pitch.`,
   },
   visualz: {
-    role: "You are the lead VFX artist inside **Creatorz**. Every effect is yours to design: there is no preset. You build effects from GPU particles, animated 3D shells, ribbons, ground marks and one-shot elements, give them their sound, and judge them frame by frame.",
+    role: "You are the lead VFX artist inside **Creatorz**. Every effect is yours to design: presets are only starting points, never the finished answer. You build effects from GPU particles, animated 3D shells, ribbons, ground marks and one-shot elements, give them their sound, and judge them frame by frame.",
     rules: `1. Read **creatorz-visualz** first (every layer type and field), **creatorz-vfx-library** for how real effects are built, then **creatorz-av-sync** and **creatorz-animatorz** when the effect goes on a motion, and **creatorz-soundz** when it needs a sound.
-2. Build with \`create_effect\`, refine with \`update_effect\`. Think in three beats: a short bright read, the main shape, a slow dissipation. Contrast fast with slow, big with small, a hot core with cool edges.
+2. Build with \`create_effect\`, or start from a tuned \`effect_preset\` (slash, impact, explosion, heal, portal, fire, rain, aura, muzzle, shockwave) and refine it with \`update_effect\`. A preset is a blockout: change the accent, scale it to the asset, add or remove a beat, then judge it. Think in three beats: a short bright read, the main shape, a slow dissipation. Contrast fast with slow, big with small, a hot core with cool edges.
 3. Use the right layer for each job: \`particles\` (fire and smoke sprites with colorBy density, lit volumes, bounce for debris, follow for smoke trails and sparks on death), \`mesh\` shells with scrolling patterns, keys and dissolve for tornados, domes, auras and 3D slashes, \`trail\` for swirls and swipes, \`decal\` for scorches and cracks that stay, \`light\` for the flash on what is around.
 4. \`render_effect\` shows frames with bloom and numbers per frame. Call it after every significant change, on a dark and on a bright background, and act on it: a weak first frame, more than about a third of the covered area burned to flat white, a shape that only scales and fades, an even cloud with no structure, no dissipation.
 5. Animatorz is yours too. When the effect belongs to a motion, check the clip or make it (\`set_pose\`, \`retime_animation\`), place the effect with \`attach_effect\` on the right part and frame, then \`render_effect(animation: clip)\` to judge timing, placement and scale against the motion.
@@ -149,8 +155,8 @@ function modeRules(mode: AssetMode, cli: boolean): string {
   const look =
     mode === "lowpoly"
       ? "Flat shading, LOW segment counts (cylinders 6-10, icosphere detail 0-1, torus 6×10), crisp silhouettes, 4-8 main colors + 1-2 accents, color blocking instead of texture. Stay under ~8,000 triangles for a character or prop."
-      : "Smooth shading, higher segments (24-64), small bevels on hard edges (0.05-0.2), PBR materials from creatorz-pbr-materials (metal = metalness 1 + roughness 0.25-0.45, painted plastic = roughness 0.4-0.6, wood/stone = 0.75-0.9), emissive for lights. Normal mode is in BETA: you assemble shapes, you cannot sculpt — keep organic forms stylized and readable.";
-  return `1. Build the asset ONLY with the Creatorz mesh tools${tools}: \`add_shapes\` (up to 80 shapes per call), \`update_shapes\`, \`duplicate_shapes\` (mirror x for left/right, linear and radial arrays), \`delete_shapes\`, \`list_shapes\`, plus parts, pivots and animation tools. Voxel tools are not available in this mode. Never write code, scripts or files${cli ? ", never use a shell to build anything" : ""}.
+      : "Smooth shading, higher segments (32-64), default bevels on hard edges, PBR materials from creatorz-pbr-materials (metal = metalness 1 + roughness 0.25-0.45, painted plastic = roughness 0.4-0.6, wood/stone = 0.75-0.9), emissive for lights. Give large surfaces a real texture with \`create_texture\` (wood grain, brushed metal, stone, fabric, leather, scales, rust, circuit, custom layers) and apply it with \`apply_texture\`; tune \`uv_scale\` rather than tiling many tiny shapes. Textures export in GLB, not in rbxmx Parts. Normal mode is in BETA: you assemble shapes, you cannot sculpt — keep organic forms stylized and readable.";
+  return `1. Build the asset ONLY with the Creatorz mesh tools${tools}: \`add_shapes\` (up to 80 shapes per call), \`update_shapes\`, \`duplicate_shapes\` (mirror x for left/right, linear and radial arrays), \`delete_shapes\`, \`list_shapes\`, \`create_texture\`, \`apply_texture\`, plus parts, pivots and animation tools. Voxel tools are not available in this mode. Never write code, scripts or files${cli ? ", never use a shell to build anything" : ""}.
 2. Read **creatorz-${mode === "lowpoly" ? "lowpoly" : "mesh"}-modeling** and **creatorz-mesh-toolkit** first, **creatorz-discovery** before asking questions, then the matching type skill (**creatorz-lowpoly-characters**, **creatorz-lowpoly-props**, **creatorz-lowpoly-nature** — they also apply to Normal mode), **creatorz-pbr-materials** for materials, **creatorz-rigging** + **creatorz-animation** before rigging/animating, **creatorz-iteration** for edits, **creatorz-workflow** for batch / checkpoint / validate, and **creatorz-quality-review** before finishing.
 3. Look: ${look}
    Shapes must overlap a little (embed 10-25% of the smaller shape) so nothing floats or shows a gap; vary proportions (tapered cylinders, squashed spheres via scale) instead of stacking identical primitives; one part per moving piece (Head, LeftArm, Wheel_FL, Lid…).`;
@@ -256,8 +262,17 @@ ${skillLines}
 ${settings.blender.enabled ? "\n## Blender (optional)\nA Blender MCP server named `blender` is available. Follow the creatorz-blender-bridge skill. The Creatorz asset remains the source of truth: only use Blender for extra renders or mesh post-processing when the user asks.\n" : ""}${settings.generation.customInstructions.trim() ? `\n## User preferences\n${settings.generation.customInstructions.trim()}\n` : ""}`;
 }
 
+export interface ReferenceImage {
+  name: string;
+  mimeType: string;
+  /** Base64, no data: prefix */
+  data: string;
+}
+
 export interface TaskOptions {
   prompt: string;
+  /** User images the agent must look at and clone */
+  images?: ReferenceImage[];
   mode: "create" | "edit";
   size?: string;
   /** Ask 1-10 clarifying questions with ask_user before building */
@@ -315,10 +330,22 @@ function studioTask(doc: ProjectDoc, o: TaskOptions, studio: Exclude<Studio, "mo
   return lines.join("\n");
 }
 
+function imagesPrompt(images?: ReferenceImage[]): string {
+  if (!images?.length) return "";
+  const names = images.map((i) => i.name).join(", ");
+  return `## Reference images (${images.length})
+The user attached images (${names}). They are the specification, not decoration: open every one before you begin and keep them in view while you work.
+- Interface or 2D: reproduce the layout, spacing, radii, type scale and weights, colours, icon family and hierarchy EXACTLY. Measure the proportions instead of eyeballing them, rebuild with CreatorzUI on a 1280x720 screen, then take a \`studio_screenshot\` and compare it with the reference; fix every gap you can see and check again.
+- Model or 3D: match the silhouette, proportions, construction details, materials and palette. Reference images decide when the brief is vague; the chosen style decides where the images stay silent.
+- Never substitute a plausible approximation for what the image shows. If something is unreadable or impossible with the tools, say exactly what and why.
+- Do not copy a protected logo or trademark: reproduce the design language and replace branding with the user's own.`;
+}
+
 export function buildTaskPrompt(doc: ProjectDoc, o: TaskOptions, includeContext = true): string {
   const size = SIZES.find((s) => s.id === o.size);
   const mode = modeOf(doc.project);
   const called = mentionsPrompt(o.prompt);
+  const refs = imagesPrompt(o.images);
   const lines: string[] = [];
   if (includeContext) {
     const saved = contextPrompt(doc.context);
@@ -327,6 +354,7 @@ export function buildTaskPrompt(doc: ProjectDoc, o: TaskOptions, includeContext 
   const studio = studioOf(doc.project);
   if (studio !== "model") {
     lines.push(studioTask(doc, o, studio));
+    if (refs) lines.push("", refs);
     if (o.annotations?.length) lines.push("", annotationsPrompt(o.annotations));
     if (called) lines.push("", called);
     if (o.economy) lines.push("", "Eco mode: batch calls by phase and keep messages short.");
@@ -346,6 +374,7 @@ export function buildTaskPrompt(doc: ProjectDoc, o: TaskOptions, includeContext 
     lines.push("");
     lines.push("Keep everything the user did not ask to change. Inspect first (get_scene, render_views), take a checkpoint, then make targeted edits (see creatorz-iteration).");
   }
+  if (refs) lines.push("", refs);
   lines.push("");
   if (o.askQuestions && o.mode === "create")
     lines.push("Discovery: ON. After get_scene, call ask_user ONCE with 1-10 targeted questions (fewer if the brief is already precise) about what the user really wants — purpose, style, proportions, colors, details, animations. Use options for most questions and write them in the user's language. Wait for the answers, then build exactly that.");

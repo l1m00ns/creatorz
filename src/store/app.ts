@@ -11,7 +11,7 @@ import { readEnvKeys } from "../lib/net";
 import { logger, type LogLevel } from "../lib/logger";
 import { DEFAULT_LANGUAGE, LANGUAGES, applyLanguage } from "../i18n/languages";
 
-export type View = "home" | "playground" | "animatorz" | "library" | "providers" | "skills" | "settings" | "bridges" | "patchNotes" | "designz" | "mapz";
+export type View = "home" | "playground" | "animatorz" | "library" | "providers" | "skills" | "settings" | "bridges" | "patchNotes" | "designz";
 
 /** Which agent generates assets: a local CLI agent, or a catalog provider + model through its API. */
 export type AgentChoice = { kind: "claude" } | { kind: "codex" } | { kind: "api"; provider: string; model: string };

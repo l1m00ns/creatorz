@@ -790,7 +790,7 @@ function DataTab({ paths, bridgePort, setView }: { paths: { projects: string; ex
         <button onClick={() => setView("patchNotes")} className="group flex items-center justify-between px-5 py-4 text-left transition-colors hover:bg-white/[0.02]">
           <div>
             <div className="text-[13px] font-medium text-fg">What's new in 1.4</div>
-            <div className="text-[12px] text-fg-3">Themes, Mapz 3D, Designz, GitHub, updates and the full change log.</div>
+            <div className="text-[12px] text-fg-3">Themes, Designz, reference images, GitHub, updates and the full change log.</div>
           </div>
           <ArrowRight className="size-4 text-fg-4 group-hover:text-fg" />
         </button>

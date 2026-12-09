@@ -96,7 +96,10 @@ async function begin(doc: ProjectDoc, req: GenerateRequest, agent: AgentChoice, 
     settings.generation.contextSaver,
   );
   doc.gen = { status: "running", provider: kind, label: `${label.subtitle} · ${label.title}`, runId, startedAt: Date.now(), toolCalls: 0, tokensIn: 0, tokensOut: 0, checkpoint: doc.undoStack.length, phase: "plan", progress: 2, message: "Starting" };
-  if (depth === 0) doc.log({ kind: "user", text: req.prompt });
+  if (depth === 0) {
+    doc.log({ kind: "user", text: req.prompt });
+    if (req.images?.length) doc.log({ kind: "system", level: "info", text: `${req.images.length} reference image${req.images.length === 1 ? "" : "s"} attached.` });
+  }
   const instructions = buildInstructions(settings, kind, modeOf(doc.project), studioOf(doc.project), { economy, webSearch: settings.webSearch.enabled });
   if (doc.rememberContext) doc.context.lastRun = { status: "interrupted", label: doc.gen.label ?? kind, at: Date.now() };
   doc.touch(false);
@@ -129,6 +132,7 @@ async function begin(doc: ProjectDoc, req: GenerateRequest, agent: AgentChoice, 
         permissionMode: provider === "claude" ? settings.claude.permissionMode ?? "auto" : null,
         resumeSession,
         instructions,
+        images: req.images,
         executable: s.path || null,
         disabledSkills: settings.disabledSkills,
         blender: settings.blender.enabled ? { enabled: true, command: settings.blender.command, args: settings.blender.args.split(/\s+/).filter(Boolean) } : null,
@@ -165,6 +169,7 @@ async function begin(doc: ProjectDoc, req: GenerateRequest, agent: AgentChoice, 
     {
       system: instructions,
       prompt: task,
+      images: req.images,
       signal: ctrl.signal,
       disabledSkills: settings.disabledSkills,
       thoughts: settings.streaming.thoughts,

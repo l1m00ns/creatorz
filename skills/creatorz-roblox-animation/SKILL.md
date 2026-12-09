@@ -62,6 +62,17 @@ animation expects.
 Stop tracks when the character dies or the tool is unequipped. A track holds a reference to the
 Animator; leaked tracks keep the character alive and can stack weights.
 
+## Creatorz clips
+
+A Creatorz project keeps the authored keyframes. When the user asks to use one in Roblox, import it
+with `studio_import_animation` (or `send_to_studio`, which wires the clips of the sent asset): it
+rebuilds the KeyframeSequence with the same poses, times, easing, markers, loop and priority, then
+attaches an `Animation` to the Animator. Never re-key the clip by hand and never replace it with
+TweenService — that is a visibly worse copy.
+
+The returned ids are temporary: they play in this Studio only. For a published game, publish each
+clip (`studio_publish_animation`, the user confirms) and use the real `rbxassetid://`.
+
 ## Checklist
 
 - [ ] `Animator` exists; no legacy `Humanoid:LoadAnimation`.

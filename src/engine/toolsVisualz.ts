@@ -1,6 +1,7 @@
 import type { Schema, ToolDef } from "./tools";
-import type { EffectDef, EffectLayer, Vec3 } from "../core/types";
+import type { Curve, EffectDef, EffectLayer, Vec3 } from "../core/types";
 import { EASINGS } from "../core/types";
+import { parseColor, toHex } from "../core/color";
 import { uid } from "../core/project";
 import { effectEnd, effectParticleTotal, renderEffectSheet, SPRITES, type EffectFrameStats } from "./vfx";
 import { arr, bool, en, int, needPart, num, obj, str, vec3 } from "./toolkit";
@@ -135,6 +136,112 @@ function checkLayers(layers: EffectLayer[]) {
 const describe = (e: EffectDef) => `${e.name} (${e.duration}s${e.loop ? ", loop" : ""}, ${e.layers.length} layers, ${effectParticleTotal(e)} particles): ${e.layers.map((l) => l.name ?? l.type).join(", ")}`;
 
 const frameLine = (s: EffectFrameStats) => `${s.at}s: covers ${s.coverage}%, ${s.white}% of it flat white, brightest ${s.peak}/255${s.box ? `, extent x ${s.box[0]}-${s.box[2]}% y ${s.box[1]}-${s.box[3]}%` : ", nothing visible"}`;
+
+function scaleLayer(l: EffectLayer, s: number): EffectLayer {
+  if (s === 1) return l;
+  const out = structuredClone(l) as unknown as Record<string, unknown>;
+  const curve = (v: unknown) => (typeof v === "number" ? v * s : Array.isArray(v) ? (v as [number, number][]).map(([t, n]) => [t, n * s]) : v);
+  for (const key of ["radius", "size", "width"]) if (out[key] !== undefined) out[key] = curve(out[key]);
+  if (Array.isArray(out.speed) && out.speed.length === 2) out.speed = [(out.speed[0] as number) * s, (out.speed[1] as number) * s];
+  if (typeof out.height === "number") out.height *= s;
+  if (typeof out.thickness === "number") out.thickness *= s;
+  if (Array.isArray(out.to)) out.to = (out.to as number[]).map((v) => v * s);
+  if (Array.isArray(out.path)) out.path = (out.path as number[][]).map((p) => p.map((v) => v * s));
+  return out as unknown as EffectLayer;
+}
+
+type PresetRecipe = { duration: number; loop?: boolean; layers: (accent: string) => EffectLayer[] };
+
+/** Curated starting points: each is already timed for the three beats, then the AI refines it. */
+const VFX_PRESETS: Record<string, PresetRecipe> = {
+  slash: {
+    duration: 0.55,
+    layers: (c) => [
+      { type: "slash", name: "Cut", length: 0.18, radius: [[0, 2.3], [1, 3.2]], arc: 165, thickness: 0.42, color: [[0, "#ffffff"], [0.2, c], [1, "#6b3ecc"]], opacity: [[0, 1], [0.72, 0.75], [1, 0]], intensity: 2.6, blend: "add" },
+      { type: "particles", name: "Sparks", sprite: "spark", burst: 55, emit: 0.03, life: [0.12, 0.45], speed: [10, 24], spread: 72, gravity: 7, drag: 2.2, size: [[0, 0.13], [1, 0.015]], stretch: 2.2, color: [[0, "#fff6d8"], [0.35, c], [1, "#2b1a44"]], intensity: 2.1 },
+      { type: "particles", name: "Air", sprite: "smoke", burst: 10, start: 0.03, life: [0.45, 0.9], size: [[0, 0.35], [1, 1.4]], opacity: [[0, 0.32], [1, 0]], color: [[0, "#6b5f7a"], [1, "#1a1420"]], blend: "alpha", turbulence: 1.4, gravity: -0.8, lit: 0.4 },
+    ],
+  },
+  impact: {
+    duration: 0.9,
+    layers: (c) => [
+      { type: "flash", name: "Hit read", length: 0.1, radius: [[0, 0.4], [0.5, 1.2], [1, 0]], color: [[0, "#ffffff"], [0.4, c], [1, "#2a163f"]], intensity: 3.2, blend: "add" },
+      { type: "shockwave", name: "Ring", length: 0.42, radius: [[0, 0.5], [1, 3.6]], thickness: 0.28, edge: 0.35, color: [[0, "#ffffff"], [0.45, c], [1, "#3b2364"]], opacity: [[0, 1], [1, 0]], intensity: 1.8, blend: "add" },
+      { type: "particles", name: "Debris", sprite: "shard", burst: 26, life: [0.35, 0.9], speed: [8, 18], spread: 55, gravity: 22, drag: 0.25, bounce: 0.32, friction: 0.55, size: [[0, 0.16], [1, 0.08]], spin: [-360, 360], color: [[0, "#d9c6a5"], [1, "#5a4630"]] },
+      { type: "particles", name: "Dust", sprite: "dust", burst: 14, start: 0.03, life: [0.5, 1.1], speed: [1.5, 4], spread: 80, gravity: 0.8, drag: 2.4, size: [[0, 0.45], [1, 1.9]], opacity: [[0, 0.4], [1, 0]], color: [[0, "#b8aa96"], [1, "#4a4239"]], blend: "alpha", lit: 0.55, turbulence: 1.1 },
+    ],
+  },
+  explosion: {
+    duration: 1.8,
+    layers: (c) => [
+      { type: "flash", name: "Core", length: 0.16, radius: [[0, 0.8], [0.35, 2.4], [1, 0]], color: [[0, "#ffffff"], [0.35, "#ffd166"], [1, c]], intensity: 3.5, blend: "add" },
+      { type: "shockwave", name: "Blast ring", length: 0.5, radius: [[0, 1], [1, 6.5]], thickness: 0.32, edge: 0.5, color: [[0, "#fff3c4"], [0.4, c], [1, "#321a30"]], opacity: [[0, 1], [1, 0]], intensity: 1.9 },
+      { type: "particles", name: "Fireball", sprite: "fire", burst: 70, life: [0.45, 1.05], speed: [5, 13], spread: 110, gravity: -5, drag: 1.6, turbulence: 2.1, size: [[0, 0.9], [0.35, 2.2], [1, 0.5]], colorBy: "density", color: [[0, "#fff4d6"], [0.25, "#ffb347"], [0.6, c], [1, "#2b0d0a"]], intensity: 2 },
+      { type: "particles", name: "Smoke", sprite: "smoke", burst: 28, start: 0.18, life: [1.2, 2.4], speed: [1, 3.5], spread: 180, gravity: -1.4, drag: 1.2, turbulence: 1.8, size: [[0, 1.1], [1, 4.5]], opacity: [[0, 0.45], [1, 0]], color: [[0, "#51434c"], [1, "#161218"]], blend: "alpha", lit: 0.6 },
+      { type: "particles", name: "Embers", sprite: "ember", burst: 42, start: 0.08, life: [0.8, 1.8], speed: [4, 12], spread: 120, gravity: 3.5, drag: 0.9, size: [[0, 0.1], [1, 0.02]], color: [[0, "#fff1b8"], [0.4, "#ff8c42"], [1, "#4a1608"]], intensity: 2.4, stretch: 1.6 },
+      { type: "decal", name: "Scorch", start: 0.02, length: 2.2, mark: "scorch", radius: 3.4, opacity: [[0, 0.75], [1, 0]], color: [[0, "#171216"], [1, "#0b090b"]], blend: "alpha" },
+    ],
+  },
+  heal: {
+    duration: 2.2,
+    layers: (c) => [
+      { type: "mesh", name: "Dome", shape: "dome", radius: 2.6, height: 2.4, pattern: "cells", tile: [3, 2], scroll: [0.05, 0.25], fresnel: 2.4, softEnds: 0.25, color: [[0, c], [0.5, "#d9fff4"], [1, c]], opacity: [[0, 0], [0.2, 0.32], [0.75, 0.2], [1, 0]], intensity: 1.6, keys: [{ time: 0, scale: [0.25, 0.25, 0.25] }, { time: 0.35, scale: [1, 1, 1], easing: "backOut" }] },
+      { type: "particles", name: "Motes", sprite: "star", rate: 38, emit: 1.6, life: [0.8, 1.7], shape: "disc", radius: 2.2, speed: [0.3, 1.2], direction: [0, 1, 0], spread: 25, gravity: -1.8, drag: 0.4, size: [[0, 0.08], [0.4, 0.2], [1, 0]], color: [[0, "#ffffff"], [0.4, c], [1, "#3a2a66"]], intensity: 2.2, turbulence: 0.5 },
+      { type: "light", name: "Glow", length: 1.6, color: [[0, c], [1, c]], intensity: 1.8 },
+    ],
+  },
+  portal: {
+    duration: 2.4,
+    loop: true,
+    layers: (c) => [
+      { type: "mesh", name: "Rift", shape: "ring", radius: 2.1, height: 0.15, pattern: "swirl", tile: [4, 1], scroll: [0.9, 0.2], fresnel: 3, color: [[0, "#ffffff"], [0.25, c], [1, "#2b1254"]], intensity: 2.2 },
+      { type: "mesh", name: "Inner", shape: "disc", radius: 1.85, pattern: "energy", tile: [3, 1], scroll: [-0.5, 0.35], fresnel: -1.2, color: [[0, "#0b0614"], [0.6, c], [1, "#130827"]], opacity: 0.85, intensity: 1.4 },
+      { type: "particles", name: "Pull", sprite: "spark", rate: 28, emit: 2.2, life: [0.5, 1.2], shape: "ring", radius: 2.6, speed: [0.4, 1.6], direction: [0, 0, 0], spread: 180, gravity: 0, drag: 0.5, size: [[0, 0.04], [1, 0.14]], color: [[0, c], [1, "#241040"]], intensity: 1.8 },
+    ],
+  },
+  fire: {
+    duration: 2,
+    loop: true,
+    layers: (c) => [
+      { type: "particles", name: "Flame", sprite: "fire", rate: 75, emit: 2, life: [0.5, 1.1], shape: "disc", radius: 0.65, speed: [0.4, 1.4], direction: [0, 1, 0], spread: 22, gravity: -5, drag: 1.2, turbulence: 2.4, size: [[0, 0.55], [0.3, 0.9], [1, 0.12]], colorBy: "density", color: [[0, "#fff4d6"], [0.28, "#ffc247"], [0.62, c], [1, "#2a0a08"]], intensity: 1.7 },
+      { type: "particles", name: "Embers", sprite: "ember", rate: 14, emit: 2, life: [0.8, 2], shape: "disc", radius: 0.5, speed: [0.8, 2.6], direction: [0, 1, 0], spread: 28, gravity: -0.6, turbulence: 1.8, size: [[0, 0.06], [1, 0]], color: [[0, "#fff1b8"], [1, c]], intensity: 2.4 },
+      { type: "particles", name: "Smoke", sprite: "smoke", rate: 10, emit: 2, life: [1.4, 2.6], start: 0.3, speed: [0.4, 1], direction: [0, 1, 0], spread: 30, gravity: -1.4, drag: 0.8, turbulence: 1.2, size: [[0, 0.7], [1, 2.8]], opacity: [[0, 0], [0.2, 0.28], [1, 0]], color: [[0, "#4a4048"], [1, "#151218"]], blend: "alpha", lit: 0.4 },
+    ],
+  },
+  rain: {
+    duration: 2,
+    loop: true,
+    layers: (c) => [
+      { type: "particles", name: "Rain", sprite: "droplet", rate: 380, emit: 2, life: [0.45, 0.75], shape: "box", radius: 7, speed: [16, 24], direction: [0, -1, 0], spread: 4, gravity: 18, drag: 0, stretch: 3.4, size: [[0, 0.08], [1, 0.05]], color: [[0, c], [1, "#b9d9ff"]], intensity: 0.9, opacity: 0.7 },
+      { type: "particles", name: "Splash", sprite: "ring", rate: 20, emit: 2, life: [0.12, 0.3], shape: "box", radius: 6, speed: [0.5, 1.5], direction: [0, 0.3, 0], spread: 70, gravity: 6, size: [[0, 0.12], [1, 0.02]], color: [[0, "#dff0ff"], [1, c]], opacity: [[0, 0.7], [1, 0]], intensity: 1 },
+    ],
+  },
+  aura: {
+    duration: 2.4,
+    loop: true,
+    layers: (c) => [
+      { type: "mesh", name: "Aura", shape: "sphere", radius: 1.6, pattern: "noise", tile: [2, 2], scroll: [0.1, 0.2], fresnel: 2.8, color: [[0, c], [1, "#2a104d"]], opacity: 0.2, intensity: 1.5 },
+      { type: "particles", name: "Rising", sprite: "soft", rate: 24, emit: 2.4, life: [0.9, 1.8], shape: "disc", radius: 1.1, speed: [0.1, 0.6], direction: [0, 1, 0], spread: 30, gravity: -1.4, drag: 0.6, turbulence: 1.2, size: [[0, 0.05], [0.4, 0.18], [1, 0]], color: [[0, "#ffffff"], [0.4, c], [1, "#2a104d"]], intensity: 2.2 },
+    ],
+  },
+  muzzle: {
+    duration: 0.35,
+    layers: (c) => [
+      { type: "flash", name: "Muzzle flash", length: 0.06, radius: [[0, 0.25], [1, 0.9]], color: [[0, "#ffffff"], [0.3, "#ffe08a"], [1, c]], intensity: 3.6, blend: "add" },
+      { type: "particles", name: "Sparks", sprite: "spark", burst: 18, life: [0.06, 0.22], speed: [14, 30], direction: [0, 0.15, -1], spread: 35, gravity: 4, drag: 2.8, size: [[0, 0.1], [1, 0.01]], stretch: 2.6, color: [[0, "#fff8d6"], [1, c]], intensity: 2.4 },
+      { type: "particles", name: "Puff", sprite: "smoke", burst: 6, start: 0.01, life: [0.18, 0.45], speed: [1, 3], direction: [0, 0.3, -1], spread: 35, gravity: -1.2, drag: 2, size: [[0, 0.12], [1, 0.55]], opacity: [[0, 0.4], [1, 0]], color: [[0, "#b9b4c2"], [1, "#3b3544"]], blend: "alpha", lit: 0.4 },
+    ],
+  },
+  shockwave: {
+    duration: 1.1,
+    layers: (c) => [
+      { type: "shockwave", name: "Wave", length: 0.8, radius: [[0, 0.8], [1, 8]], thickness: 0.22, edge: 0.55, color: [[0, "#ffffff"], [0.3, c], [1, "#2b1a44"]], opacity: [[0, 0.9], [0.7, 0.6], [1, 0]], intensity: 2 },
+      { type: "particles", name: "Dust ring", sprite: "dust", burst: 45, life: [0.6, 1.3], shape: "ring", radius: 1.1, speed: [3, 8], direction: [0, 0.15, 0], spread: 35, gravity: 1.5, drag: 2.2, size: [[0, 0.5], [1, 2.2]], opacity: [[0, 0.42], [1, 0]], color: [[0, "#c9bba3"], [1, "#4b4237"]], blend: "alpha", lit: 0.5, turbulence: 0.8 },
+    ],
+  },
+};
+
+export const VFX_PRESET_NAMES = Object.keys(VFX_PRESETS);
 
 export const VISUALZ_TOOLS: ToolDef[] = [
   {
@@ -296,5 +403,46 @@ export const VISUALZ_TOOLS: ToolDef[] = [
       return `"${def.name}" plays at ${a.time}s of "${clip.name}"${part ? ` on ${part.name}` : ""}.`;
     },
     summarize: (a) => `${a.effect} @ ${a.time}s`,
+  },
+  {
+    name: "effect_preset",
+    title: "Effect preset",
+    category: "vfx",
+    mutates: true,
+    description:
+      "Create a professionally timed effect from a curated preset (slash, impact, explosion, heal, portal, fire, rain, aura, muzzle, shockwave), then refine it. Every preset already has the three beats, a bright read, a main shape and a slow dissipation; change the accent colour, scale it to the asset and look at it with render_effect. Prefer this over assembling a generic effect from scratch when the request matches a preset.",
+    schema: obj(
+      {
+        preset: en(VFX_PRESET_NAMES, "Starting recipe"),
+        name: str("Effect name (default: the preset name)"),
+        color: str('Accent colour (default "#8b5cf6")'),
+        scale: num("Size multiplier, 0.3-4 (default 1)"),
+        seed: int("Seed"),
+        duration: num("Override the preset duration in seconds"),
+        loop: bool("Override the preset loop"),
+      },
+      ["preset"],
+    ),
+    run: (a, { doc }) => {
+      const recipe = VFX_PRESETS[a.preset];
+      if (!recipe) throw new Error(`Unknown preset "${a.preset}". Use ${VFX_PRESET_NAMES.join(", ")}.`);
+      const color = a.color ? toHex(parseColor(a.color)) : "#8b5cf6";
+      const scale = Math.max(0.3, Math.min(4, a.scale ?? 1));
+      doc.markStruct();
+      const def: EffectDef = {
+        id: uid("fx_"),
+        name: uniqueEffectName(doc, a.name || a.preset.replace(/_/g, " ").replace(/\b\w/g, (m: string) => m.toUpperCase())),
+        duration: Math.max(0.1, a.duration ?? recipe.duration),
+        loop: a.loop ?? recipe.loop,
+        seed: a.seed ?? 1,
+        layers: recipe.layers(color).map((l) => scaleLayer(l, scale)),
+      };
+      (doc.project.effects ??= []).push(def);
+      doc.fx.effectId = def.id;
+      doc.fx.time = 0;
+      doc.fx.playing = true;
+      return `Created ${describe(def)} from the ${a.preset} preset. Look at it with render_effect, then refine with update_effect (colour, timing, size) or attach_effect to a clip.`;
+    },
+    summarize: (a) => a.preset,
   },
 ];

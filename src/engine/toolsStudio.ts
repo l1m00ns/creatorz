@@ -2,7 +2,7 @@ import type { Schema, ToolDef } from "./tools";
 import { assetEmpty } from "../core/project";
 import { ipc, isTauri } from "../lib/ipc";
 import { useStudioLink } from "../store/studioLink";
-import { sendAsset, sendEffect, sendSound, studioRpc } from "./studioSend";
+import { importClips, sendAsset, sendEffect, sendSound, studioRpc } from "./studioSend";
 import { findEffect } from "./toolsVisualz";
 import { findSound } from "./toolsSoundz";
 import { arr, bool, en, int, num, obj, str } from "./toolkit";
@@ -236,7 +236,7 @@ export const STUDIO_TOOLS: ToolDef[] = [
     category: "studio",
     mutates: false,
     description:
-      "Insert work from this project into Studio. asset = the model with its rig and clips (KeyframeSequences in AnimSaves). effect = a part with ParticleEmitters and a Play module: textures are baked from the effect and uploaded with the user's account, and one-shot layers become flipbook particles. sound = uploaded with the user's Open Cloud key, then inserted as a Sound. Returns where it landed. Then wire it up with studio_write_script.",
+      "Insert work from this project into Studio. asset = the model with its rig and clips (KeyframeSequences in AnimSaves). effect = a part with ParticleEmitters and a Play module: textures are baked from the effect and uploaded with the user's account, and one-shot layers become flipbook particles. sound = uploaded with the user's Open Cloud key, then inserted as a Sound. An asset's clips are wired to its Animator with their exact keyframes and temporary ids; publish them for a published game. Returns where it landed. Then wire it up with studio_write_script.",
     schema: obj({
       what: en(["asset", "effect", "sound"], "What to send"),
       name: str("Effect or sound name (default: the selected one)"),
@@ -261,5 +261,36 @@ export const STUDIO_TOOLS: ToolDef[] = [
       return sendSound(def, place);
     },
     summarize: (a) => a.name ?? a.what,
+  },
+  {
+    name: "studio_import_animation",
+    title: "Import Creatorz animation",
+    category: "studio",
+    mutates: true,
+    description:
+      "Import one or every animation clip of this Creatorz project into a rig in Studio, exactly as authored: the same poses, keyframe times, easing, markers, loop and priority, rebuilt as KeyframeSequences and wired to the rig's Animator. Use this whenever the user asks to import or use a Creatorz animation; never recreate it with Luau, TweenService or set_pose, which produces a worse copy. The rig needs Motor6D bones named like the Creatorz parts (a rig sent with send_to_studio already has them); for an R15 or custom rig, pass `mapping` to rename bones, and keep in mind that different bone lengths retarget the motion rather than copying it. Returns temporary animation ids for this Studio and the pose names that found no bone.",
+    schema: obj(
+      {
+        target: str(PATH + " The rig Model to import into."),
+        clip: str("Clip name (default: every clip of the project)"),
+        replace: bool("Replace a clip of the same name (default true)"),
+        mapping: {
+          type: "object",
+          description: "Bone mapping when the rig uses other names: { CreatorzPartName: Motor6DName }, e.g. { \"RightArm\": \"RightUpperArm\" }.",
+          additionalProperties: { type: "string" },
+        },
+      },
+      ["target"],
+    ),
+    run: async (a, { doc }) => {
+      await needConnection();
+      const r = await importClips(doc.project, a.target, a.clip, a.replace !== false, undefined, a.mapping);
+      const lines = r.clips.map((c) => `${c.name}: ${c.animationId} · ${c.keyframes} keyframes · ${c.path}`);
+      const missing = r.missingBones?.length
+        ? `\nWarning: no Motor6D named ${r.missingBones.join(", ")} under the rig: those poses will not move anything. Rename the bones or the Creatorz parts so they match.`
+        : "";
+      return `Imported exactly as authored into ${r.animator}:\n${lines.join("\n")}${missing}\n${r.note ?? ""}`;
+    },
+    summarize: (a) => a.clip ?? a.target,
   },
 ];

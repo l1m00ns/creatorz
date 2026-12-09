@@ -17,6 +17,8 @@ export interface OpenAIRuntimeOptions {
   model: string;
   system: string;
   prompt: string;
+  /** User reference images, sent before the brief */
+  images?: { mimeType: string; data: string }[];
   headers: Record<string, string>;
   signal: AbortSignal;
   tools: RuntimeTool[];
@@ -74,6 +76,31 @@ async function execute(call: ToolCall, o: OpenAIRuntimeOptions, effects: ApiRunt
 
 function outputText(out: ApiToolResult): string { return (out.isError ? "ERROR: " : "") + (out.text || "ok"); }
 
+const dataUrl = (img: { mimeType: string; data: string }) => `data:${img.mimeType};base64,${img.data}`;
+
+/** The first user turn: reference images first, then the brief. */
+function responsesInput(o: OpenAIRuntimeOptions): Item {
+  if (!o.images?.length) return { role: "user", content: o.prompt };
+  return {
+    role: "user",
+    content: [
+      ...o.images.map((img) => ({ type: "input_image", image_url: dataUrl(img), detail: "high" })),
+      { type: "input_text", text: o.prompt },
+    ],
+  };
+}
+
+function chatInput(o: OpenAIRuntimeOptions): Item {
+  if (!o.images?.length) return { role: "user", content: o.prompt };
+  return {
+    role: "user",
+    content: [
+      ...o.images.map((img) => ({ type: "image_url", image_url: { url: dataUrl(img) } })),
+      { type: "text", text: o.prompt },
+    ],
+  };
+}
+
 export async function runOpenAIProtocol(o: OpenAIRuntimeOptions, effects: ApiRuntimeEffects): Promise<void> {
   if (!o.model.trim()) throw new Error("Choose a model before generating.");
   return usesOpenAIResponses(o.baseUrl) ? runResponses(o, effects) : runChat(o, effects);
@@ -88,7 +115,7 @@ async function runResponses(o: OpenAIRuntimeOptions, effects: ApiRuntimeEffects)
   let summaries = /^(gpt-5|o\d|codex)/i.test(o.model);
   for (let turn = 0; turn < maxTurns; turn++) {
     const memory = history.memory(effects.scene());
-    const input: Item[] = [{ role: "user", content: o.prompt }, ...(memory ? [{ role: "user", content: memory }] : []), ...history.items()];
+    const input: Item[] = [responsesInput(o), ...(memory ? [{ role: "user", content: memory }] : []), ...history.items()];
     const body = (withSummary: boolean): Item => ({
       model: o.model, instructions: o.system, input, tools, tool_choice: "auto", parallel_tool_calls: false,
       store: false, include: ["reasoning.encrypted_content"],
@@ -163,7 +190,7 @@ async function runChat(o: OpenAIRuntimeOptions, effects: ApiRuntimeEffects) {
   const maxTurns = o.maxTurns ?? 90;
   for (let turn = 0; turn < maxTurns; turn++) {
     const memory = history.memory(effects.scene());
-    const messages = [{ role: "system", content: o.system }, { role: "user", content: o.prompt }, ...(memory ? [{ role: "user", content: memory }] : []), ...history.items()];
+    const messages = [{ role: "system", content: o.system }, chatInput(o), ...(memory ? [{ role: "user", content: memory }] : []), ...history.items()];
     const response = await request(`${o.baseUrl.replace(/\/+$/, "")}/chat/completions`, {
       model: o.model, messages, tools, tool_choice: "auto",
       ...(o.route ? { provider: { only: [o.route], allow_fallbacks: false } } : {}),

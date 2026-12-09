@@ -1,6 +1,6 @@
 ---
 name: creatorz-roblox-ui
-description: Design and build game interfaces in Roblox with CreatorzUI - the design rules that separate a polished game UI from a default one (hierarchy, spacing, colour, type, motion, mobile), the full component API (Screen, Window, Button, Card, Tabs, Currency, Progress, Toggle, Badge, Toast, Modal, Grid, Icon), 1,462 Lucide icons by name, and complete shop, HUD, daily reward, inventory and settings examples. Read before building any interface in a Roblox place.
+description: Design and build game interfaces in Roblox with CreatorzUI - the rules that separate a polished UI from a default one (hierarchy, spacing, colour, type, motion, mobile), how to clone a reference image exactly (tokens, geometry, component mapping, screenshot comparison), the full component API (Screen, Window, Button, Card, Tabs, Currency, Progress, Toggle, Badge, Toast, Modal, Grid, Icon), 1,462 Lucide icons by name, and complete shop, HUD, daily reward, inventory and settings examples. Read before building any interface in a Roblox place.
 ---
 
 # Roblox interfaces with CreatorzUI
@@ -168,6 +168,39 @@ row("Low graphics", "zap", false, function(on) end, 3)
 - One window open at a time; opening another closes the first. Esc or the X closes. Keep the HUD visible behind windows.
 - Text that changes (prices, names) never overflows: give it `width` so it wraps, or keep it short.
 - Test at 1280x720 and in the device emulator (phone landscape) with `studio_playtest` and `studio_screenshot`. Fix overlaps, cut text and touch targets under 44 px before reporting.
+
+## Cloning a reference image
+
+When the user attaches a screenshot, a mockup or a game UI, it is the specification. A clone is
+measured, not eyeballed:
+
+1. **Read the image before writing code.** List the screen size and aspect, the safe margins, the
+   number of columns, the header/body/footer split, and the component inventory (buttons, cards,
+   tabs, badges, bars).
+2. **Extract tokens.** Background, surface, surface-2, stroke, text, dim and one accent as hex;
+   the type scale (title, heading, body, label, caption) with weights; the radius steps (8, 12, 16,
+   999); the spacing rhythm (4/8/12/16/24/32); the shadow depth.
+3. **Reproduce the geometry.** Convert pixel positions to a 1280x720 canvas with Scale + Offset:
+   `UDim2.new(x / 1280, 0, y / 720, 0)`, sizes in offsets. Keep the same alignment anchors, the
+   same gaps and the same visual order. A component may be rebuilt with CreatorzUI, but its box,
+   padding and type must match the image.
+4. **Map every component** to the closest CreatorzUI constructor; customise through fields
+   (`variant`, `size`, `tint`, `badge`, `width`) instead of nesting new frames. Icons come from
+   Lucide and must match the reference's meaning and stroke weight.
+5. **Compare.** `studio_playtest` + `studio_screenshot` at 1280x720, then in the device emulator.
+   Put the screenshot next to the reference: fix alignment, padding, contrast, font size, hierarchy
+   and any cut text. Repeat until the two read as the same design.
+6. **Say what changed** when the reference cannot be reproduced exactly (unavailable font, 3D art,
+   image asset): name the substitution and keep the layout intact.
+
+Rules that make a clone read as one design:
+- One accent colour, used only on the primary action, the selected tab and the thing the player must
+  notice. Everything else is neutral.
+- Two type sizes per screen, three at most. Numbers are heavy and tabular; labels are dim.
+- Same radius on every card, button and panel of the same level; same 1 px stroke at 90% transparency.
+- Content aligns to a grid: 20 px outer margin, 12 px gutters, 16-20 px card padding. No element
+  floats half a step off.
+- Images and gradients sit inside the surface, never bleeding past its radius.
 
 ## Never
 - Default grey frames, `SourceSans`, `Arial`, pure #FFFFFF panels on pure #000000.

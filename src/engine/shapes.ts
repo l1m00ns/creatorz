@@ -65,9 +65,14 @@ export function shapeGeometry(s: MeshShape, mode: AssetMode): THREE.BufferGeomet
   const low = mode !== "normal";
   let g: THREE.BufferGeometry;
   switch (s.kind) {
-    case "box":
-      g = s.bevel ? new RoundedBoxGeometry(s.size![0], s.size![1], s.size![2], low ? 1 : 4, s.bevel) : new THREE.BoxGeometry(...s.size!);
+    case "box": {
+      // In Normal mode every visible box gets a small default chamfer: perfectly sharp edges are the
+      // main reason primitives read as cheap under smooth lighting. An explicit bevel still wins.
+      const auto = mode === "normal" ? Math.min(0.12, Math.min(...s.size!) * 0.08) : 0;
+      const bevel = s.bevel ?? auto;
+      g = bevel > 0.0001 ? new RoundedBoxGeometry(s.size![0], s.size![1], s.size![2], low ? 1 : 3, bevel) : new THREE.BoxGeometry(...s.size!);
       break;
+    }
     case "sphere":
       g = low ? new THREE.IcosahedronGeometry(s.radius!, Math.min(3, s.detail ?? 1)) : new THREE.SphereGeometry(s.radius!, seg, Math.max(6, s.detail ?? Math.round(seg * 0.7)));
       break;
@@ -112,7 +117,8 @@ export function shapeGeometry(s: MeshShape, mode: AssetMode): THREE.BufferGeomet
       break;
   }
   if (s.jitter) g = applyJitter(g, s.jitter, s.seed ?? 1);
-  const flat = s.mat.flat ?? low;
+  // Custom meshes are authored as hard-surface pieces: smooth them only when asked explicitly.
+  const flat = s.mat.flat ?? (low || s.kind === "mesh");
   if (flat) g = g.index ? g.toNonIndexed() : g;
   g.computeVertexNormals();
   g.computeBoundingSphere();
@@ -120,17 +126,78 @@ export function shapeGeometry(s: MeshShape, mode: AssetMode): THREE.BufferGeomet
 }
 
 const materials = new Map<string, THREE.MeshStandardMaterial>();
+const textures = new Map<string, { texture: THREE.Texture; ready: Promise<THREE.Texture> }>();
+const textureReadyListeners = new Set<() => void>();
+
+/** Viewport hook: demand rendering must redraw once an asynchronously loaded map is decoded. */
+export function onShapeTextureReady(fn: () => void) {
+  textureReadyListeners.add(fn);
+  return () => {
+    textureReadyListeners.delete(fn);
+  };
+}
+
+/** One texture object per image + repeat, created immediately and resolved once the PNG is decoded. */
+function textureFor(url: string, srgb: boolean, repeat: [number, number]): THREE.Texture {
+  const key = `${srgb ? "srgb" : "linear"}|${repeat[0]}x${repeat[1]}|${url}`;
+  const hit = textures.get(key);
+  if (hit) return hit.texture;
+  let resolveReady!: (t: THREE.Texture) => void;
+  const ready = new Promise<THREE.Texture>((resolve) => (resolveReady = resolve));
+  let texture!: THREE.Texture;
+  const configure = (t: THREE.Texture) => {
+    t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(repeat[0], repeat[1]);
+    t.anisotropy = 8;
+    t.needsUpdate = true;
+  };
+  texture = new THREE.TextureLoader().load(
+    url,
+    (t) => {
+      configure(t);
+      resolveReady(t);
+      for (const fn of textureReadyListeners) fn();
+    },
+    undefined,
+    () => resolveReady(texture),
+  );
+  configure(texture);
+  textures.set(key, { texture, ready });
+  return texture;
+}
+
+/** Decode every texture used by the project before an export that must embed the images. */
+export async function preloadShapeTextures(project: { parts: { shapes?: MeshShape[] }[] }): Promise<void> {
+  const waiting: Promise<THREE.Texture>[] = [];
+  for (const part of project.parts)
+    for (const shape of part.shapes ?? []) {
+      const uv = shape.mat.uvScale ?? [1, 1];
+      if (shape.mat.map) {
+        const key = `srgb|${uv[0]}x${uv[1]}|${shape.mat.map}`;
+        textureFor(shape.mat.map, true, uv);
+        waiting.push(textures.get(key)!.ready);
+      }
+      if (shape.mat.normalMap) {
+        const key = `linear|${uv[0]}x${uv[1]}|${shape.mat.normalMap}`;
+        textureFor(shape.mat.normalMap, false, uv);
+        waiting.push(textures.get(key)!.ready);
+      }
+    }
+  await Promise.all(waiting);
+}
 
 export function shapeMaterial(s: MeshShape, mode: AssetMode): THREE.MeshStandardMaterial {
   const m = s.mat;
   const low = mode !== "normal";
   const mirrored = s.scale[0] * s.scale[1] * s.scale[2] < 0;
-  const key = [m.color, m.roughness, m.metalness, m.emissive, m.emissiveIntensity, m.opacity, m.flat ?? low, low, mirrored || s.kind === "plane" || s.kind === "lathe" || !!s.arc].join("|");
+  const uv = m.uvScale ?? [1, 1];
+  const key = [m.color, m.roughness, m.metalness, m.emissive, m.emissiveIntensity, m.opacity, m.flat ?? low, low, mirrored || s.kind === "plane" || s.kind === "lathe" || !!s.arc, m.map ?? "", m.normalMap ?? "", uv[0], uv[1]].join("|");
   let mat = materials.get(key);
   if (!mat) {
     mat = new THREE.MeshStandardMaterial({
       color: m.color,
-      roughness: m.roughness ?? (low ? 0.82 : 0.5),
+      roughness: m.roughness ?? (low ? 0.82 : 0.45),
       metalness: m.metalness ?? 0,
       emissive: m.emissive ?? 0x000000,
       emissiveIntensity: m.emissive !== undefined ? m.emissiveIntensity ?? 1.4 : 0,
@@ -139,10 +206,21 @@ export function shapeMaterial(s: MeshShape, mode: AssetMode): THREE.MeshStandard
       depthWrite: (m.opacity ?? 1) >= 1,
       flatShading: m.flat ?? low,
       side: mirrored || s.kind === "plane" || s.kind === "lathe" || s.arc ? THREE.DoubleSide : THREE.FrontSide,
+      envMapIntensity: low ? 0.9 : 1.15,
+      normalScale: m.normalMap ? new THREE.Vector2(1, 1) : undefined,
     });
+    if (m.map) mat.map = textureFor(m.map, true, uv);
+    if (m.normalMap) mat.normalMap = textureFor(m.normalMap, false, uv);
     materials.set(key, mat);
   }
   return mat;
+}
+
+export function disposeShapeMaterials() {
+  for (const mat of materials.values()) mat.dispose();
+  for (const entry of textures.values()) entry.texture.dispose();
+  materials.clear();
+  textures.clear();
 }
 
 /** A positioned mesh for one shape (geometry owned by the caller). */

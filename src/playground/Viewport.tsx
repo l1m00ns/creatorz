@@ -14,7 +14,7 @@ import { EffectInstance, effectEnd } from "../engine/vfx";
 import { sortKeys, makeKey } from "../core/anim";
 import type { AnimationClip } from "../core/types";
 import { uid } from "../core/project";
-import { partShapeMeshes } from "../engine/shapes";
+import { onShapeTextureReady, partShapeMeshes } from "../engine/shapes";
 import { attachModel } from "../engine/modelMesh";
 import { clipTime, posesAt } from "../core/anim";
 import { applyPose, groupToGeometry, voxelMaterial } from "../engine/geometry";
@@ -853,8 +853,20 @@ function assetGlows(doc: ProjectDoc) {
   return false;
 }
 
+function ModeTone({ mode }: { mode: "pixel" | "lowpoly" | "normal" }) {
+  const gl = useThree((s) => s.gl);
+  useEffect(() => {
+    gl.toneMapping = mode === "normal" ? THREE.ACESFilmicToneMapping : THREE.NeutralToneMapping;
+    gl.toneMappingExposure = mode === "normal" ? 1.05 : 1;
+    invalidate();
+  }, [gl, mode]);
+  return null;
+}
+
 function SceneContent({ doc, onDprChange }: { doc: ProjectDoc; onDprChange: (factor: number) => void }) {
   const tick = useDocs((s) => s.ticks[doc.id]);
+  const invalidateFrame = useThree((s) => s.invalidate);
+  useEffect(() => onShapeTextureReady(invalidateFrame), [invalidateFrame]);
   // the canvas draws on demand: every document change asks for a frame
   useEffect(() => {
     invalidate();
@@ -873,6 +885,7 @@ function SceneContent({ doc, onDprChange }: { doc: ProjectDoc; onDprChange: (fac
   const shadowSize = b ? Math.max(30, Math.max(b.max[0] - b.min[0], b.max[2] - b.min[2], b.max[1] - b.min[1]) * 1.2) : 40;
   return (
     <>
+      <ModeTone mode={modeOf(doc.project)} />
       <hemisphereLight args={["#ffffff", "#40404e", 1.0]} />
       <directionalLight
         position={[shadowSize * 0.9, shadowSize * 1.8, -shadowSize * 0.7]}
@@ -905,7 +918,7 @@ function SceneContent({ doc, onDprChange }: { doc: ProjectDoc; onDprChange: (fac
       {vp.shadows && (
         <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.002, 0]} receiveShadow>
           <planeGeometry args={[800, 800]} />
-          <shadowMaterial transparent opacity={0.32} />
+          <shadowMaterial transparent opacity={0.4} />
         </mesh>
       )}
       {vp.grid && showGrid && (

@@ -81,6 +81,12 @@ export interface ShapeMaterial {
   opacity?: number;
   /** Faceted shading (default: on in Low Poly, off in Normal) */
   flat?: boolean;
+  /** Base-colour texture as a PNG data URL (created by create_texture). */
+  map?: string;
+  /** Tangent-space normal map as a PNG data URL, generated with the colour map. */
+  normalMap?: string;
+  /** Texture repeats across the shape's UVs. */
+  uvScale?: [number, number];
 }
 
 /** A parametric mesh primitive. Units: 1 = one grid square (same as a voxel). */
@@ -623,6 +629,20 @@ export interface Project {
   model?: ImportedModel;
   sounds?: SoundDef[];
   effects?: EffectDef[];
+  /** Procedural textures authored in this project (referenced by shape materials). */
+  textures?: CustomTexture[];
+}
+
+/** A complete procedural texture: colour map and matching normal map, stored as data URLs. */
+export interface CustomTexture {
+  id: string;
+  name: string;
+  preset: string;
+  width: number;
+  height: number;
+  map: string;
+  normalMap?: string;
+  createdAt: number;
 }
 
 /** JSON on disk */
@@ -650,6 +670,7 @@ export interface ProjectFile {
   model?: ModelFile;
   sounds?: SoundDef[];
   effects?: EffectDef[];
+  textures?: CustomTexture[];
 }
 
 export interface ModelFile {

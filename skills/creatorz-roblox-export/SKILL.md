@@ -50,7 +50,7 @@ Only export when the user asks (`export_asset`). Exports land in `Documents/Crea
    track.Looped = true
    track:Play()
    ```
-   Quick preview without publishing (Studio only): `game:GetService("KeyframeSequenceProvider"):RegisterKeyframeSequence(model.AnimSaves.Idle)` returns a temporary id.
+   Quick preview without publishing (Studio only): `game:GetService("KeyframeSequenceProvider"):RegisterKeyframeSequence(model.AnimSaves.Idle)` returns a temporary id. With the plugin connected, `send_to_studio` wires the clips automatically, and `studio_import_animation` imports them into any rig exactly as authored — the same keyframes, never a rebuilt approximation.
 4. **Lua builder**: View → Command Bar → paste the script → Enter. The model appears in Workspace.
 5. **GLB**: Home → *Import 3D* → select the `.glb` → check "Rig general" is off for static props; textures import automatically.
 
@@ -62,4 +62,4 @@ Only export when the user asks (`export_asset`). Exports land in `Documents/Crea
 - For Parts: no excessive noise on big surfaces.
 
 ## Direct to Studio
-If the user has connected the plugin, `send_to_studio` inserts the asset directly, with no file to handle. See creatorz-roblox-studio. Files stay useful for sharing and version control.
+If the user has connected the plugin, `send_to_studio` inserts the asset directly, with no file to handle; its clips arrive in AnimSaves and are wired to the Animator with temporary ids, and `studio_import_animation` puts those exact clips on any other rig. See creatorz-roblox-studio. Files stay useful for sharing and version control.

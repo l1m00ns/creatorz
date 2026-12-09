@@ -143,7 +143,31 @@ never per frame.
 - [ ] DataStore failures are handled and logged; shutdown saves.
 - [ ] Connections are disconnected when their owner dies (player, tool, round, UI).
 
-## 9. Testing with the Creatorz tools
+## 9. A complete game, not a demo
+
+A one-idea request means a playable loop, not a single feature. Read **creatorz-game-blueprint** for
+the full order; the engineering rules below are what keeps that build shippable.
+
+- **One bootstrap owns startup.** `Boot.server.lua` requires services in dependency order; each
+  service returns its API and starts itself once. No service requires another service at module
+  scope in a cycle — require it inside the function that needs it, or move the shared piece to
+  `Shared`.
+- **One source of truth per value.** Coins live in the profile, health in the Humanoid, round state
+  in the round service. The UI never owns a copy it can drift from: it renders what the server
+  publishes and re-renders on a signal.
+- **Config is data, not code.** A catalogue table with ids, prices, rewards and display data lets
+  you add content without touching systems. Validate ids against it on the server.
+- **Every system has a test.** Before building the next one, run a play test that proves this one:
+  buy reduces the balance and grants the item; a round reaches its end state; a profile survives a
+  rejoin. One probe per system, printed result, read from `studio_output`.
+- **Interfaces are part of the system.** A HUD that never updates, a button with no disabled state
+  or a panel that overflows is a bug, not polish. Bind every displayed value to a signal and test
+  it in a play test with `studio_screenshot`.
+- **Finish the edges.** Empty states (no items, no quests), failure toasts, loading states,
+  1.2k/3.4M number formatting, mobile touch targets, and a clear first goal on screen. These are
+  what players call "complete".
+
+## 10. Testing with the Creatorz tools
 
 1. `studio_write_script` with `source`, or `edits` for a targeted change. Never rewrite a file you did
    not read.

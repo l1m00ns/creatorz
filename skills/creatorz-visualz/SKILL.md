@@ -5,7 +5,10 @@ description: Design game VFX in Visualz - the three beats of an effect, GPU part
 
 # Visualz
 
-There is no preset. You design each effect from layers, then judge it frame by frame with `render_effect`. An effect is `{name, duration, loop, layers, seed}`; each layer is one component with its own `start`.
+Presets are starting points, never the final answer. `effect_preset` gives you a professionally timed slash, impact, explosion, heal, portal, fire, rain, aura, muzzle or shockwave; then you change the accent, scale it to the asset, add or remove a beat and judge it frame by frame with `render_effect`. You can also design each effect from layers when nothing fits. An effect is `{name, duration, loop, layers, seed}`; each layer is one component with its own `start`.
+
+## Presets
+Use `effect_preset(preset, color, scale)` as a blockout when the request matches one. Do not ship it unchanged: customise the colour, check the size against the asset, and add the detail the moment needs. Presets are tuned for a 3-6 unit character; `scale` 1.5-2.5 for a boss, 0.4-0.7 for a small prop.
 
 ## The three beats
 Every good effect, from a sword hit to a meteor, has:
@@ -87,6 +90,14 @@ A ribbon whose head runs along a path and whose tail fades.
 
 ## Units and scale
 1 unit = 1 grid square of the asset. A 32-unit character is about 8 studs tall in Roblox (0.25 studs per unit). Size effects against what they belong to: a sword slash about the length of the sword arm, a footstep dust puff about the size of the foot, an explosion several times the character.
+
+## Common failures (fix these first)
+- **Everything at once**: a flash, fire, smoke and debris all start at 0. Delay the smoke, stretch the embers.
+- **Uniform blob**: all particles same size and speed. Spread `life`, `size` and `speed`; make the core bright and small.
+- **White square**: additive intensity too high. Lower it, darken the outer ramp, add an alpha layer behind.
+- **No weight**: no drag, no gravity, no bounce. Debris falls fast and stops; smoke rises and curls.
+- **Flat read on a bright map**: additive light disappears on sky/grass. Add dark alpha smoke behind the core.
+- **Static picture**: only scale/fade. Add a second motion: turbulence, a shell twist, a decal that stays.
 
 ## Judging render_effect
 `render_effect` renders frames across the life of the effect with bloom, and gives per frame: coverage (% of the frame), how much of it is burned to flat white, the brightest pixel, and the extent.

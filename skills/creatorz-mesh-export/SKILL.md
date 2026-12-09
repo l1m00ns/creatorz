@@ -16,6 +16,7 @@ Only call `export_asset` when the user asks for an export.
 | 3D printing | `stl` | Binary, colors dropped; check that shapes overlap so the print is one piece. |
 | Point-cloud / vertex color tools | `ply` | Binary with per-vertex colors baked from the materials. |
 | Preview image | `png` | Transparent render. |
+| Automatic presentation | `webm` | Export → **Video** tab: 16:9 720p/1080p, square 1080 or vertical 1080×1920, 24/30/60 fps, seconds per clip, optional title and end cards. Everything is recorded automatically, effects included. |
 | Reopen in Creatorz | `creatorz` | Full project. |
 
 Voxel-only formats (Roblox Parts `.rbxmx`, Lua builder, MagicaVoxel `.vox`) are not available for mesh assets.
@@ -30,6 +31,12 @@ Voxel-only formats (Roblox Parts `.rbxmx`, Lua builder, MagicaVoxel `.vox`) are 
 - Parts named clearly (they become node/MeshPart names), pivots on joints (they become bone/node origins).
 - Animation names meaningful (Idle, Walk, Attack): they become clip names.
 - Triangles within budget for the target (Roblox MeshPart limit: 20,000 triangles per mesh; split heavy parts).
+- Procedural textures: `create_texture` + `apply_texture` produce colour and normal maps. GLB/GLTF embeds them; OBJ exports material colour only, and Roblox Parts cannot carry them. For a textured Roblox asset use the GLB / 3D Importer path.
+
+## Video presentation
+Export → **Video** records a complete trailer: title card, every animation with its effects, end card. Pick the format (16:9 1080p or 720p, square, vertical), fps and seconds per clip. The recorder plays in real time, so keep Creatorz in front. No editing app is needed. Sounds are not recorded in the video.
 
 ## Direct to Roblox Studio
 `send_to_studio` rebuilds Low Poly and Normal assets in Studio with one MeshPart per material on each bone. See creatorz-roblox-studio.
+
+For custom textures, send the GLB with an Open Cloud key instead: the plugin tree cannot carry image maps, while the 3D Importer keeps them.

@@ -1,6 +1,6 @@
 [package]
 name = "creatorz-setup"
-version = "2.0.1"
+version = "2.0.2"
 description = "Creatorz installer: downloads the official MSI and installs it silently"
 authors = ["Creatorz"]
 edition = "2021"

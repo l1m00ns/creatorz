@@ -32,6 +32,12 @@ export interface ExportOptions {
   bakeAnimations: boolean;
   /** Roblox: CanCollide on generated parts */
   collisions: boolean;
+  /** Showcase video: frame size and timing. */
+  videoWidth: number;
+  videoHeight: number;
+  videoClipSeconds: number;
+  videoTitle: boolean;
+  videoOutro: boolean;
 }
 
 export const DEFAULT_EXPORT_OPTIONS: ExportOptions = {
@@ -45,6 +51,11 @@ export const DEFAULT_EXPORT_OPTIONS: ExportOptions = {
   mergeParts: false,
   bakeAnimations: true,
   collisions: false,
+  videoWidth: 1280,
+  videoHeight: 720,
+  videoClipSeconds: 5,
+  videoTitle: true,
+  videoOutro: true,
 };
 
 export interface ExportFile {

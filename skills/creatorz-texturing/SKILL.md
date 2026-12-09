@@ -5,6 +5,8 @@ description: Texture voxel surfaces with procedural patterns — brick, wood, ma
 
 # Texturing
 
+> Mesh (Low Poly / Normal) assets are not textured with this tool. Use `create_texture` to generate a complete colour + normal map and `apply_texture` to place it on shapes; see creatorz-pbr-materials. This page covers voxel colour patterns.
+
 `noise_texture` is the texturing pass. It changes the color of existing voxels; it does not add
 geometry. Call it after the colors are blocked in and before the final render.
 

@@ -15,7 +15,7 @@ export interface FormatInfo {
   roblox?: boolean;
   animations?: boolean;
   defaultScale: number;
-  group: "Roblox" | "3D mesh" | "Voxel" | "Other";
+  group: "Roblox" | "3D mesh" | "Voxel" | "Other" | "Video";
 }
 
 export const FORMATS: FormatInfo[] = [
@@ -29,7 +29,7 @@ export const FORMATS: FormatInfo[] = [
   { id: "ply", label: "PLY (vertex colors)", ext: "ply", group: "3D mesh", defaultScale: 0.1, description: "Binary PLY with per-vertex colors." },
   { id: "vox", label: "MagicaVoxel (.vox)", ext: "vox", group: "Voxel", defaultScale: 1, description: "Edit further in MagicaVoxel / Goxel (max 256³, 255 colors)." },
   { id: "png", label: "PNG render", ext: "png", group: "Other", defaultScale: 1, description: "High-resolution transparent render of the current view angle (iso)." },
-  { id: "webm", label: "Showcase video (.webm)", ext: "webm", group: "Other", animations: true, defaultScale: 1, description: "Automatic 1280×720 tour: title, every animation with its effects, end card. Ready to send to friends." },
+  { id: "webm", label: "Showcase video (.webm)", ext: "webm", group: "Video", animations: true, defaultScale: 1, description: "Automatic presentation: title card, every animation with its effects, end card. Pick a format, fps and time per clip; Creatorz records everything." },
   { id: "creatorz", label: "Creatorz project (.crz)", ext: "crz", group: "Other", animations: true, defaultScale: 1, description: "Full project (parts, pivots, animations, sounds and effects) in one .crz file to reopen or share." },
 ];
 

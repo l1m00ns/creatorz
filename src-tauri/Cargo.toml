@@ -1,6 +1,6 @@
 [package]
 name = "creatorz"
-version = "2.0.1"
+version = "2.0.2"
 description = "Creatorz: AI studio for game assets"
 authors = ["Creatorz"]
 edition = "2021"

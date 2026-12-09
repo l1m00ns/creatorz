@@ -14,7 +14,15 @@ export async function buildExportFiles(
   onVideoProgress?: (fraction: number, label: string) => void,
 ): Promise<ExportFile[]> {
   if (format === "webm") {
-    const bytes = await renderShowcase(project, { fps: options.fps ?? 30, onProgress: onVideoProgress });
+    const bytes = await renderShowcase(project, {
+      fps: options.fps ?? 30,
+      width: options.videoWidth ?? 1280,
+      height: options.videoHeight ?? 720,
+      clipSeconds: options.videoClipSeconds ?? 5,
+      titleCard: options.videoTitle !== false,
+      outro: options.videoOutro !== false,
+      onProgress: onVideoProgress,
+    });
     return [{ name: `${safeFileName(project.meta.name)}_showcase.webm`, data: bytes, mime: "video/webm" }];
   }
   if (format === "png") {

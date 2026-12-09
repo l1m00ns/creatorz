@@ -1,5 +1,5 @@
 import { VoxelGrid, mergeBounds, type Bounds } from "./grid";
-import type { AnimationClip, AssetMode, ImportedModel, Part, Project, ProjectFile, ProjectSummary, Studio, Vec3 } from "./types";
+import type { AnimationClip, AssetMode, CustomTexture, ImportedModel, Part, Project, ProjectFile, ProjectSummary, Studio, Vec3 } from "./types";
 import { shapeAABB } from "./mesh";
 import { modelFromFile, modelPartBounds, modelToFile, modelTriangles } from "./modelData";
 import { DEFAULT_PALETTE } from "./color";
@@ -46,6 +46,7 @@ export function serializeProject(p: Project, includeContext = false): ProjectFil
     ...(p.model ? { model: modelToFile(p.model) } : {}),
     ...(p.sounds?.length ? { sounds: structuredClone(p.sounds) } : {}),
     ...(p.effects?.length ? { effects: structuredClone(p.effects) } : {}),
+    ...(p.textures?.length ? { textures: structuredClone(p.textures) } : {}),
   };
 }
 
@@ -59,6 +60,7 @@ export function deserializeProject(f: ProjectFile): Project {
     model: f.model ? modelFromFile(f.model) : undefined,
     sounds: f.sounds,
     effects: f.effects,
+    textures: f.textures as CustomTexture[] | undefined,
     parts: f.parts.map((pt) => ({
       id: pt.id,
       name: pt.name,

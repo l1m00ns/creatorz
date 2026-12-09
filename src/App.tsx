@@ -22,7 +22,6 @@ import { PatchNotes } from "./pages/PatchNotes";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { useUpdates } from "./store/updates";
 import { Designz } from "./pages/Designz";
-import { Mapz } from "./pages/Mapz";
 import { Home } from "./pages/Home";
 import { Playground } from "./pages/Playground";
 import { AnimatorzLanding } from "./pages/AnimatorzLanding";
@@ -84,7 +83,7 @@ export default function App() {
     const t = setTimeout(
       () =>
         toast(`Creatorz ${CURRENT_VERSION} · ${latest.name}`, {
-          description: `${count} changes: Mapz 3D, Roblox skills, Designz, @mentions, GitHub and updates.`,
+          description: `${count} changes: Roblox skills, Designz, reference images, @mentions, GitHub and updates.`,
           duration: 9000,
           action: { label: "What's new", onClick: () => useApp.getState().setView("patchNotes") },
         }),
@@ -169,7 +168,7 @@ export default function App() {
                   exit={{ opacity: 0, transition: { duration: 0.06 } }}
                   className="h-full"
                 >
-                  {view === "playground" ? <Playground /> : view === "animatorz" ? <AnimatorzLanding /> : view === "home" ? <Home /> : view === "library" ? <Library /> : view === "providers" ? <Providers /> : view === "skills" ? <SkillsPage /> : view === "bridges" ? <Bridges /> : view === "patchNotes" ? <PatchNotes /> : view === "designz" ? <Designz /> : view === "mapz" ? <Mapz /> : <Settings />}
+                  {view === "playground" ? <Playground /> : view === "animatorz" ? <AnimatorzLanding /> : view === "home" ? <Home /> : view === "library" ? <Library /> : view === "providers" ? <Providers /> : view === "skills" ? <SkillsPage /> : view === "bridges" ? <Bridges /> : view === "patchNotes" ? <PatchNotes /> : view === "designz" ? <Designz /> : <Settings />}
                 </motion.div>
               </AnimatePresence>
             </motion.main>

@@ -10,15 +10,18 @@ Windows installers are attached to the [latest release](https://github.com/l1m00
 
 | Studio | What it does |
 |---|---|
-| **Models** | Builds props, characters and buildings as voxels (Pixel), faceted meshes (Low Poly) or smooth PBR meshes (Normal, beta). |
+| **Models** | Builds props, characters and buildings as voxels (Pixel), faceted meshes (Low Poly) or smooth PBR meshes (Normal, beta) with studio lighting, soft shadows, automatic chamfers and procedural colour + normal textures. |
 | **Animatorz** | Imports GLB, glTF, FBX, OBJ, STL or PLY. Fits a skeleton if there is none, binds the mesh with smooth weights, and animates it. |
 | **Soundz** | Designs sound effects from physical models: struck objects by material and shape, friction, debris, liquids, voices, strings. Exports WAV. |
-| **Visualz** | Builds effects from GPU particles, animated 3D shells, ribbons, ground marks and lights, on their own or on an animation. Exports spritesheets and Roblox emitters. |
+| **Visualz** | Builds effects from GPU particles, animated 3D shells, ribbons, ground marks and lights, on their own or on an animation. Tuned presets (slash, impact, explosion, heal, portal, fire, rain, aura, muzzle, shockwave) are starting points to refine. Exports spritesheets and Roblox emitters. |
 | **Roblox** | Shows the connected Roblox Studio live, with its explorer, output and every change the agent makes in it. |
-| **Mapz** | A full 3D map generator and walkable simulator: terrain, water or lava, forests, rocks, ruins, spawns, boundary walls, weather and a matching Studio Luau build (up to 512×512 blocks). |
 | **Designz** | A 1280×720 UI canvas with layers, drag and resize, four presets, and export to a complete Roblox ScreenGui script, SVG and JSON. |
 
 One project holds the model, its clips, its sounds and its effects. Sounds and effects can be placed on a clip's timeline.
+
+Attach reference images in the composer (button, paste or drag and drop): the agent opens them and clones the layout, spacing, type scale and colours instead of approximating, then checks its result against them. Animations made in Creatorz are imported into Studio exactly as authored with `studio_import_animation` — same poses, times, easing and markers — and wired to the rig's Animator; they are never re-keyed by hand.
+
+Mesh assets can carry complete procedural textures: `create_texture` writes a colour map and a matching normal map from a preset or custom pattern layers, and `apply_texture` places it on shapes with UV repeats. The maps travel in GLB/GLTF and in the Open Cloud GLB path to Roblox; `.rbxmx` Parts and the plugin tree cannot carry them. Export has two tabs: **Model** for every current format, and **Video** for an automatic presentation — pick 16:9 720p/1080p, square or vertical, the frame rate and the time per clip, and Creatorz records the title card, every animation with its effects and the end card.
 
 ## Running it
 
@@ -44,7 +47,7 @@ Web research is off by default. The globe button in the composer lets agents fin
 
 ## Mentions, themes and GitHub
 
-Type `@` in the composer to call a studio directly: `@visualz`, `@soundz`, `@animatorz`, `@modelz`, `@roblox`, `@designz`, `@mapz`, `@web`. The agent receives the matching skill and tool route in the same prompt, so it acts on the mention without being told again.
+Type `@` in the composer to call a studio directly: `@visualz`, `@soundz`, `@animatorz`, `@modelz`, `@roblox`, `@designz`, `@web`. The agent receives the matching skill and tool route in the same prompt, so it acts on the mention without being told again.
 
 Three signature themes ship with 4K backdrops and their own display faces: **Vice City '26** (Anton), **Strawberry Kitty** (Baloo 2) and **Webhead** (Bangers). Picking one applies its accent and corner radius; Auto-tune restores the intended look after manual edits. Wallpapers and display type can be turned off.
 
@@ -79,7 +82,7 @@ Heat diffusion treats disconnected pieces separately, so armor plates or a hat c
 | Sent | Arrives as |
 |---|---|
 | Voxel asset | Model with box Parts, Motor6D rig, clips under `AnimSaves` |
-| Mesh asset | The same rig with one MeshPart per material on each bone, built from EditableMesh and uploaded with your Studio account |
+| Mesh asset | The same rig with one MeshPart per material on each bone, built from EditableMesh and uploaded with your Studio account. A mesh with custom textures takes the GLB/Open Cloud path so the maps survive. |
 | Imported model, no key | Rigid pieces per bone, textures baked to vertex colors |
 | Imported model, Open Cloud key | Uploaded as a GLB: skin weights and textures kept |
 | Effect | Part with ParticleEmitters and a `Play` module. Particle sprites are baked from the effect; shells, ribbons, marks, slashes, beams and lightning become flipbook particles; lights stay lights. |

@@ -6,7 +6,7 @@ import { executeTool } from "../engine/exec";
 import { readSkill, SKILLS } from "../skills";
 import { proxyFetch } from "../lib/net";
 import type { Protocol } from "../providers/catalog";
-import { sceneSummary } from "./prompts";
+import { sceneSummary, type ReferenceImage } from "./prompts";
 import { ApiHistory, assertNotAborted } from "./api-history";
 import { runOpenAIProtocol } from "./api-runtime";
 
@@ -64,6 +64,8 @@ async function runAnyTool(doc: ProjectDoc, name: string, input: unknown, disable
 export interface ApiRunOptions {
   system: string;
   prompt: string;
+  /** User reference images, sent as image blocks before the brief */
+  images?: ReferenceImage[];
   signal: AbortSignal;
   disabledSkills: string[];
   /** Reported per provider turn, for the quota ledger */
@@ -110,7 +112,19 @@ async function runAnthropic(doc: ProjectDoc, ep: Endpoint, o: ApiRunOptions) {
   for (let turn = 0; turn < MAX_TURNS; turn++) {
     assertNotAborted(o.signal);
     const memory = history.memory(sceneSummary(doc));
-    const messages: Anthropic.Beta.BetaMessageParam[] = [{ role: "user", content: o.prompt }, ...(memory ? [{ role: "user" as const, content: memory }] : []), ...history.items()];
+    const first: Anthropic.Beta.BetaMessageParam = o.images?.length
+      ? {
+          role: "user",
+          content: [
+            ...o.images.map((img) => ({
+              type: "image" as const,
+              source: { type: "base64" as const, media_type: img.mimeType as "image/png", data: img.data },
+            })),
+            { type: "text" as const, text: o.prompt },
+          ],
+        }
+      : { role: "user", content: o.prompt };
+    const messages: Anthropic.Beta.BetaMessageParam[] = [first, ...(memory ? [{ role: "user" as const, content: memory }] : []), ...history.items()];
     const params: Record<string, unknown> = { model, max_tokens: current ? 64000 : /^claude-3-(opus|sonnet|haiku)-/.test(model) ? 4096 : 8192, system: o.system, tools, messages };
     if (current) {
       params.thinking = { type: "adaptive", display: "summarized" };

@@ -94,7 +94,7 @@ const round = (a: number[], d: number) => a.map((n) => +n.toFixed(d));
 
 const SAFE_NAME = (s: string) => s.replace(/[^\w\- ]+/g, "_").slice(0, 48) || "Part";
 
-function keyframeSequence(project: Project, clip: AnimationClip, parts: Part[], s: number): TreeNode {
+export function keyframeSequence(project: Project, clip: AnimationClip, parts: Part[], s: number): TreeNode {
   const ids = new Set(parts.map((p) => p.id));
   const kids = (pid: string | null) => parts.filter((p) => (pid === null ? !p.parentId || !ids.has(p.parentId) : p.parentId === pid));
   const baked = bakeClip(project, clip, 30);

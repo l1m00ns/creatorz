@@ -24,6 +24,7 @@ import {
   Flag,
   Hexagon,
   History,
+  ImagePlus,
   Info,
   ListChecks,
   LoaderCircle,
@@ -49,6 +50,7 @@ import { startGeneration, cancelGeneration } from "../agent/runner";
 import { enhancePrompt, missingDimensions } from "../agent/enhance";
 import { useAnnotations } from "../store/annotations";
 import { MENTIONS } from "../agent/mentions";
+import type { ReferenceImage } from "../agent/prompts";
 import { estimatePrompt } from "../store/quota";
 import { getProvider } from "../providers/catalog";
 import { toast } from "sonner";
@@ -783,11 +785,36 @@ const STUDIO_COPY: Record<Studio, { create: string; createHint: string; edit: st
   },
 };
 
+/** Downscales a reference to a sane size and returns it as base64 (no data: prefix). */
+async function readReference(file: File): Promise<ReferenceImage | null> {
+  if (!file.type.startsWith("image/")) return null;
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const scale = Math.min(1, 1400 / Math.max(img.naturalWidth, img.naturalHeight, 1));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return null;
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    const mimeType = file.type === "image/png" ? "image/png" : "image/jpeg";
+    const data = canvas.toDataURL(mimeType, 0.9).split(",")[1] ?? "";
+    return data ? { name: file.name || "reference.png", mimeType, data } : null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 export function AIPanel({ doc }: { doc: ProjectDoc }) {
   const settings = useApp((s) => s.settings);
   const update = useApp((s) => s.updateSettings);
   const newChat = useHistory((s) => s.newChat);
   const [prompt, setPrompt] = useState("");
+  const [refs, setRefs] = useState<ReferenceImage[]>([]);
+  const fileRef = useRef<HTMLInputElement>(null);
   const [lightbox, setLightbox] = useState<string | null>(null);
   const [expandAll, setExpandAll] = useState(false);
   const [mentionAt, setMentionAt] = useState<{ start: number; q: string } | null>(null);
@@ -820,11 +847,36 @@ export function AIPanel({ doc }: { doc: ProjectDoc }) {
 
   const submit = () => {
     let p = prompt.trim();
-    if (!p || running) return;
+    if ((!p && !refs.length) || running) return;
+    if (!p) p = "Clone the attached reference images exactly, in the style chosen for this project.";
     if (settings.prompt.autoEnhance) p = enhancePrompt(p, { style: settings.prompt.style, mode: assetMode, studio, size: gen.size, animate: gen.animate }).text;
+    const images = refs;
     setPrompt("");
+    setRefs([]);
     stick.current = true;
-    void startGeneration(doc, { prompt: p, mode, size: gen.size, animate: gen.animate, review: gen.autoReview, askQuestions: gen.askQuestions }).catch(() => undefined);
+    void startGeneration(doc, { prompt: p, mode, size: gen.size, animate: gen.animate, review: gen.autoReview, askQuestions: gen.askQuestions, images }).catch(() => undefined);
+  };
+
+  const addRefs = async (files: FileList | File[] | null) => {
+    const list = Array.from(files ?? []).filter((f) => f.type.startsWith("image/"));
+    if (!list.length) return;
+    const room = Math.max(0, 4 - refs.length);
+    if (room === 0) return toast.error("4 reference images maximum", { description: "Remove one to add another." });
+    if (list.length > room) toast.info(`Only ${room} image${room === 1 ? "" : "s"} added`, { description: "4 reference images maximum." });
+    const next: ReferenceImage[] = [];
+    for (const f of list.slice(0, room)) {
+      if (f.size > 20 * 1024 * 1024) {
+        toast.error(`${f.name} is over 20 MB`);
+        continue;
+      }
+      try {
+        const r = await readReference(f);
+        if (r) next.push(r);
+      } catch {
+        toast.error(`Could not read ${f.name}`);
+      }
+    }
+    if (next.length) setRefs((prev) => [...prev, ...next].slice(0, 4));
   };
 
   const mentionList = useMemo(
@@ -979,7 +1031,27 @@ export function AIPanel({ doc }: { doc: ProjectDoc }) {
             </span>
           </div>
         </Collapse>
-        <div className="relative rounded-lg bg-white/[0.035] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)] transition-shadow focus-within:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.2)]">
+        <div
+          className="relative rounded-lg bg-white/[0.035] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)] transition-shadow focus-within:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.2)]"
+          onDragOver={(e) => {
+            if (e.dataTransfer.types.includes("Files")) e.preventDefault();
+          }}
+          onDrop={(e) => {
+            e.preventDefault();
+            void addRefs(e.dataTransfer.files);
+          }}
+        >
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            multiple
+            className="hidden"
+            onChange={(e) => {
+              void addRefs(e.target.files);
+              e.target.value = "";
+            }}
+          />
           <AnimatePresence>
             {mentionAt && mentionList.length > 0 && (
               <motion.div
@@ -1023,11 +1095,34 @@ export function AIPanel({ doc }: { doc: ProjectDoc }) {
               ))}
             </div>
           )}
+          {refs.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 px-2 pt-2">
+              {refs.map((r, i) => (
+                <div key={`${r.name}-${i}`} className="group relative size-12 overflow-hidden rounded-md shadow-[inset_0_0_0_1px_rgba(255,255,255,0.12)]">
+                  <img src={`data:${r.mimeType};base64,${r.data}`} alt={r.name} title={r.name} className="size-full object-cover" />
+                  <button
+                    onClick={() => setRefs((prev) => prev.filter((_, j) => j !== i))}
+                    className="absolute right-0 top-0 grid size-4 place-items-center rounded-bl bg-black/75 text-white opacity-0 transition-opacity group-hover:opacity-100"
+                    aria-label={`Remove ${r.name}`}
+                  >
+                    <X className="size-2.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
           <Textarea
             ref={textareaRef}
             value={prompt}
             onChange={(e) => onPromptChange(e.target.value)}
             onBlur={() => setTimeout(() => setMentionAt(null), 120)}
+            onPaste={(e) => {
+              const files = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith("image/"));
+              if (files.length) {
+                e.preventDefault();
+                void addRefs(files);
+              }
+            }}
             onKeyDown={(e) => {
               if (mentionAt && mentionList.length) {
                 if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -1056,6 +1151,16 @@ export function AIPanel({ doc }: { doc: ProjectDoc }) {
             className="bg-transparent px-3 pt-2.5 shadow-none hover:shadow-none focus:bg-transparent focus:shadow-none"
           />
           <div className="flex items-center gap-1 px-1.5 pb-1.5">
+            <Tip content="Attach reference images · the agent clones their layout, style and colours">
+              <button
+                onClick={() => fileRef.current?.click()}
+                disabled={running}
+                className={cn("grid size-7 place-items-center rounded-lg transition-colors disabled:opacity-40", refs.length ? "bg-white/[0.09] text-fg" : "text-fg-4 hover:bg-white/[0.06] hover:text-fg")}
+                aria-label="Attach reference images"
+              >
+                <ImagePlus className="size-3.5" />
+              </button>
+            </Tip>
             <Tip content="Call a studio · @visualz, @soundz, @roblox, @designz…">
               <button
                 onClick={() => {
