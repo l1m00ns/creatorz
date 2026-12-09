@@ -8,6 +8,10 @@ rust-version = "1.77"
 
 [workspace]
 
+[features]
+# Production builds: embed the setup UI instead of relying on a dev server.
+custom-protocol = ["tauri/custom-protocol"]
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 

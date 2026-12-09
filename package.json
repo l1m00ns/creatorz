@@ -16,7 +16,7 @@
     "app:build": "tauri build",
     "catalog": "node scripts/build-catalog.mjs",
     "test:rust": "node scripts/test-rust.mjs",
-    "installer": "cargo build --release --manifest-path installer/src-tauri/Cargo.toml",
+    "installer": "cargo build --release --manifest-path installer/src-tauri/Cargo.toml --features custom-protocol",
     "installer:dev": "cargo run --manifest-path installer/src-tauri/Cargo.toml"
   },
   "dependencies": {
