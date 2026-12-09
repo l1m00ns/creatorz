@@ -175,6 +175,13 @@ export async function renderShowcase(project: Project, opts: ShowcaseOptions = {
     rec.onstop = () => resolve(new Blob(chunks, { type: mimeType }));
     rec.onerror = () => reject(new Error("The video recorder stopped unexpectedly."));
   });
+  // Do not paint into the capture stream before the recorder is actually running: some WebViews
+  // otherwise start with an empty track and produce a zero-byte WebM.
+  let markStarted: (() => void) | undefined;
+  const started = new Promise<void>((resolve) => {
+    markStarted = resolve;
+  });
+  rec.onstart = () => markStarted?.();
 
   const pause = () => new Promise((resolve) => setTimeout(resolve, 1000 / fps));
   const drawScene = (clip: AnimationClip | null, local: number, label: string, progress: number, index: string) => {
@@ -245,8 +252,9 @@ export async function renderShowcase(project: Project, opts: ShowcaseOptions = {
   let elapsed = 0;
   const tick = (label: string) => opts.onProgress?.(Math.min(1, elapsed / total), label);
 
-  rec.start(250);
   try {
+    rec.start(250);
+    await Promise.race([started, new Promise<void>((resolve) => setTimeout(resolve, 500))]);
     if (showTitle) {
       tick("Title");
       for (let i = 0; i < 1.8 * fps; i++) {

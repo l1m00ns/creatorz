@@ -22,6 +22,8 @@ Salut ! Voici ce qui change, sans le jargon.
 
 - Le contrôle de version et l'auto-updater comparent maintenant la bonne version.
 - Le Setup détecte un MSI déjà présent et évite un téléchargement inutile.
+- L'enregistreur vidéo attend que MediaRecorder soit réellement démarré avant de peindre les frames : fini les WebM vides sur les présentations courtes ou en haute résolution. L'estimation tient compte des cartes titre et fin.
+- Les répétitions UV des textures sont bornées entre 0,01 et 64, côté `create_texture` comme côté `apply_texture`.
 
 ## Améliorations
 

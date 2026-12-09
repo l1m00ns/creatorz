@@ -48,6 +48,8 @@ export const RELEASES: Release[] = [
         items: [
           { tag: "improved", title: "Detailed by default", detail: "The agent's instructions now require secondary forms, trims, seams, material breakup and functional details before it can call an asset finished." },
           { tag: "improved", title: "Skills for the new surface pass", detail: "Normal modeling, PBR materials, texturing, Visualz and mesh export now document chamfers, studio lighting, procedural maps, VFX failure modes, presets and the Model/Video export split." },
+          { tag: "fixed", title: "Video recorder startup", detail: "The recorder now waits for MediaRecorder to start before painting frames, so a short or high-resolution presentation cannot come out as an empty WebM. The time estimate also follows the title/end card switches." },
+          { tag: "fixed", title: "Texture UV repeats", detail: "Texture repeats are clamped to 0.01–64 on both create_texture and apply_texture, preventing invalid UV scales from reaching the renderer." },
           { tag: "fixed", title: "Version everywhere", detail: "App, Tauri bundle, plugin and installer all report 2.0.2; the updater compares against the same number." },
         ],
       },

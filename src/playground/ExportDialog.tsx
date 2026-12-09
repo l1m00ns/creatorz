@@ -65,7 +65,10 @@ export function ExportDialog({ doc }: { doc: ProjectDoc }) {
 
   const groups = ["Roblox", "3D mesh", "Voxel", "Other"] as const;
   const clipSeconds = opts.videoClipSeconds ?? 5;
-  const estimated = 1.8 + (doc.project.animations.length ? doc.project.animations.length * clipSeconds : 6) + 1.6;
+  const estimated =
+    (opts.videoTitle !== false ? 1.8 : 0) +
+    (doc.project.animations.length ? doc.project.animations.length * clipSeconds : 6) +
+    (opts.videoOutro !== false ? 1.6 : 0);
 
   const run = async (quick: boolean) => {
     setBusy(true);
