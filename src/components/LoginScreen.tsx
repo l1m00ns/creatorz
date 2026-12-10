@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { motion } from "motion/react";
 import { ArrowRight, Box, Check, ExternalLink, LoaderCircle, LogIn, ShieldCheck, Sparkles, WifiOff } from "lucide-react";
-import { useAuth, DISCORD_REDIRECT_URI } from "../store/auth";
+import { useAuth, DISCORD_REDIRECT_URI, DEFAULT_DISCORD_CLIENT_ID } from "../store/auth";
 import { CURRENT_VERSION } from "../data/patchNotes";
 import { ipc, isTauri } from "../lib/ipc";
 import { Button, Input, Tip } from "./ui";
@@ -131,20 +131,26 @@ export function LoginScreen() {
             {showSetup && (
               <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} className="overflow-hidden">
                 <div className="mt-2 rounded-xl bg-white/[0.025] p-3 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.05)]">
-                  <label className="text-[11px] font-medium text-fg-2">Discord Client ID</label>
-                  <p className="mt-0.5 text-[10px] leading-snug text-fg-4">Preconfigured for Creatorz. Replace it only to use your own Discord application.</p>
+                  <label className="text-[11px] font-medium text-fg-2">Your Discord application Client ID</label>
+                  <p className="mt-0.5 text-[10px] leading-snug text-fg-4">Your own ID is used by default. Leave it empty to sign in through the official Creatorz app.</p>
                   <Input
                     value={clientId}
                     onChange={(e) => setClientId(e.target.value)}
-                    placeholder="e.g. 1234567890123456789"
+                    placeholder="Your Client ID (empty = Creatorz official app)"
                     inputMode="numeric"
                     className="mt-1.5 font-mono text-[12px]"
                   />
+                  {clientId && (clientId !== DEFAULT_DISCORD_CLIENT_ID ? (
+                    <p className="mt-1 text-[10px] leading-snug text-fg-3">Sign-in will use <code className="text-fg-2">{clientId}</code>. Clear the field to go back to none.</p>
+                  ) : (
+                    <p className="mt-1 text-[10px] leading-snug text-fg-3">This is the official Creatorz app ID. Clear the field and paste your own to use your application.</p>
+                  ))}
                   <ol className="mt-2 flex flex-col gap-1 text-[10.5px] leading-relaxed text-fg-4">
                     <li>1. Create an application at discord.com/developers/applications.</li>
                     <li>2. OAuth2 → Redirects → add exactly <code className="selectable text-fg-2">{DISCORD_REDIRECT_URI}</code>.</li>
                     <li>3. OAuth2 → Public Client → turn it on. No Client Secret is needed or stored.</li>
-                    <li>4. Paste the Client ID above, then press Continue with Discord.</li>
+                    <li>4. Paste YOUR Client ID above, then press Continue with Discord.</li>
+                    <li>5. To use the official Creatorz app instead, clear the field and press Continue.</li>
                   </ol>
                   <button
                     onClick={() => void ipc.openUrl("https://discord.com/developers/applications")}

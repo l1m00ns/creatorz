@@ -50,7 +50,7 @@ pub fn tool_timeout(tool: &str) -> Duration {
         // Studio jobs: TS waits RESULT_TIMEOUT (300 s) for the result, run_luau up to 290 s
         "send_to_studio" | "studio_run_luau" | "studio_create" | "studio_insert_asset" | "studio_import_animation" | "studio_import_file" => 600,
         // ForgeGUI generations and skill-pack imports poll for minutes
-        "picturz_forgegui" | "skills_import_pack" => 900,
+        "picturz_forgegui" | "skills_import_pack" | "github_tool_download" => 900,
         // the vault download streams progress in the app while it runs
         "vault_status" => 4200,
         // a play test lasts as long as the agent asked (max 300 s in Studio) + stop overhead

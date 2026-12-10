@@ -416,6 +416,53 @@ export const MYSTUFF_TOOLS: ToolDef[] = [
     },
   },
   {
+    name: "github_tool_download",
+    title: "Download a GitHub release tool",
+    category: "library",
+    mutates: true,
+    description:
+      "Download a tool/asset from a public GitHub release: `owner` + `repo` (+ optional `tag` ignored — always the latest release). Picks the right asset for this machine (Windows x64: .msi Creatorz exact → any Creatorz MSI → -setup.exe → any setup → .zip tools), downloads it streamed into the app-data updates folder with progress in the UI, and returns the absolute path + size. `asset_name` forces an exact asset by name; `install_skills: true` imports it as a skill pack when it is a .zip. Use for 'download X from GitHub' requests (see creatorz-github-tools skill). Never downloads private repos and never auto-runs anything.",
+    schema: obj(
+      {
+        owner: str("Repository owner, e.g. 'lihfolk-cy'"),
+        repo: str("Repository name, e.g. 'v2-vault'"),
+        asset_name: str("Exact asset file name to take instead of auto-picking"),
+        install_skills: bool("If the download is a .zip, import it as a custom skill pack"),
+      },
+      ["owner", "repo"],
+    ),
+    run: async (a) => {
+      if (!isTauri) throw new Error("Downloading tools needs the desktop app.");
+      const owner = String(a.owner ?? "").trim();
+      const repo = String(a.repo ?? "").trim();
+      if (!owner || !repo) throw new Error("Give `owner` and `repo`.");
+      const rel = await ipc.githubLatestRelease(owner, repo).catch((e) => { throw new Error(`Could not read the latest release of ${owner}/${repo}: ${e instanceof Error ? e.message : String(e)}`); });
+      if (!rel.assets?.length) throw new Error(`Release ${rel.tag} of ${owner}/${repo} has no assets to download.`);
+      const forced = String(a.asset_name ?? "").trim();
+      const pick = forced
+        ? rel.assets.find((x) => x.name.toLowerCase() === forced.toLowerCase())
+        : rel.assets.find((x) => /^creatorz_.*_x64_en-us\.msi$/i.test(x.name))
+          ?? rel.assets.find((x) => /^creatorz_.*\.msi$/i.test(x.name))
+          ?? rel.assets.find((x) => /-setup\.exe$/i.test(x.name))
+          ?? rel.assets.find((x) => /setup\.exe$/i.test(x.name))
+          ?? rel.assets.find((x) => /win.*\.(zip|exe)$/i.test(x.name))
+          ?? rel.assets.find((x) => /windows.*\.(zip|exe)$/i.test(x.name))
+          ?? rel.assets.find((x) => /x64.*\.zip$/i.test(x.name))
+          ?? rel.assets.find((x) => /\.zip$/i.test(x.name));
+      if (!pick) {
+        const list = rel.assets.map((x) => `- ${x.name} (${fmtBytes(x.size)})`).join("\n");
+        throw new Error(`No suitable Windows asset in ${owner}/${repo} ${rel.tag}. Available:\n${list}\nPass asset_name to force one.`);
+      }
+      const path = await ipc.githubDownloadAsset(pick.browser_download_url, pick.name);
+      let extra = "";
+      if (a.install_skills && /\.zip$/i.test(pick.name)) {
+        const r = await ipc.customSkillImportZip(path);
+        extra = ` Imported as skill pack: ${r.skills.join(", ")} (${fmtBytes(r.bytes ?? 0)}).`;
+      }
+      return `Downloaded ${pick.name} (${fmtBytes(pick.size)}) from ${owner}/${repo} ${rel.tag} → ${path}.${extra} Nothing was run automatically.`;
+    },
+  },
+  {
     name: "notes_manage",
     title: "Manage My Stuff notes",
     category: "library",

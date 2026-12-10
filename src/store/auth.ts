@@ -27,8 +27,16 @@ export interface Account {
 const ACCOUNT_KEY = "creatorz.account.v1";
 const GUEST_KEY = "creatorz.guest.v1";
 const CLIENT_KEY = "creatorz.discord.clientId";
-/** Creatorz's Discord application. Replace it in Settings → Account to use your own. */
+/** Creatorz's own Discord application: offered as an opt-in, never imposed. The sign-in Client ID
+ * is the USER's own by default (empty in the field) — set yours in Settings → Account or on the
+ * sign-in screen. An empty field falls back to this official app so sign-in still works. */
 export const DEFAULT_DISCORD_CLIENT_ID = "1524777915647000726";
+
+/** Effective ID for a sign-in: the user's own when set, otherwise the official Creatorz app. */
+export function effectiveDiscordClientId(stored?: string | null): string {
+  const clean = (stored ?? "").replace(/[^\d]/g, "");
+  return clean || DEFAULT_DISCORD_CLIENT_ID;
+}
 /** Must match the redirect registered in the Discord Developer Portal exactly. */
 export const DISCORD_REDIRECT_URI = "http://127.0.0.1:53134/callback";
 
@@ -37,7 +45,7 @@ function readAccount(): Account | null {
     const raw = localStorage.getItem(ACCOUNT_KEY);
     if (!raw) return null;
     const a = JSON.parse(raw) as Account;
-    return a?.id && a?.accessToken ? { ...a, clientId: a.clientId || DEFAULT_DISCORD_CLIENT_ID } : null;
+    return a?.id && a?.accessToken ? { ...a, clientId: effectiveDiscordClientId(a.clientId) } : null;
   } catch {
     return null;
   }
@@ -91,11 +99,13 @@ interface AuthState {
 export const useAuth = create<AuthState>((set, get) => ({
   account: readAccount(),
   guest: readGuest(),
+  // The user's OWN Discord app ID, empty by default: the field is theirs to configure.
+  // Storing the official ID here made it look hard-coded (pre-filled, undeletable-by-intent).
   clientId: (() => {
     try {
-      return localStorage.getItem(CLIENT_KEY) || DEFAULT_DISCORD_CLIENT_ID;
+      return (localStorage.getItem(CLIENT_KEY) ?? "").replace(/[^\d]/g, "");
     } catch {
-      return DEFAULT_DISCORD_CLIENT_ID;
+      return "";
     }
   })(),
   status: "idle",
@@ -119,11 +129,8 @@ export const useAuth = create<AuthState>((set, get) => ({
   },
 
   signIn: async (clientId) => {
-    const id = (clientId ?? get().clientId).trim() || DEFAULT_DISCORD_CLIENT_ID;
-    if (!id) {
-      set({ status: "error", error: "Add your Discord application Client ID first." });
-      return null;
-    }
+    // The user's own app when they set one; the official Creatorz app only as a fallback.
+    const id = effectiveDiscordClientId(clientId ?? get().clientId);
     get().setClientId(id);
     set({ status: "signing", error: null });
     try {

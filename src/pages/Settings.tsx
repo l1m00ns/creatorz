@@ -7,7 +7,7 @@ import {
 import { useApp, ACCENTS, THEMES, type AccentId, type AgentChoice, type Settings as S, type ThemeId } from "../store/app";
 import { useCatalog, modelsOf } from "../providers/catalog";
 import { useQuota } from "../store/quota";
-import { useAuth, avatarUrl, DISCORD_REDIRECT_URI } from "../store/auth";
+import { useAuth, avatarUrl, DISCORD_REDIRECT_URI, DEFAULT_DISCORD_CLIENT_ID } from "../store/auth";
 import { useDevTools } from "../components/DevTools";
 import { ipc, isTauri } from "../lib/ipc";
 import { GitHubTab } from "./GitHubTab";
@@ -483,8 +483,8 @@ function AccountTab() {
             </p>
             {error && <div className="rounded-lg bg-err/10 px-3 py-2 text-[11.5px] text-err">{error}</div>}
             <div className="flex items-end gap-2">
-              <Field label="Discord Client ID" hint="Preconfigured for Creatorz; replace it only for your own Discord application." className="flex-1">
-                <Input value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder="1234567890123456789" className="font-mono text-[12px]" />
+              <Field label="Discord Client ID (your application)" hint={clientId ? `Sign-in uses ${clientId === DEFAULT_DISCORD_CLIENT_ID ? "the official Creatorz app" : "your app " + clientId}. Clear it to use no ID (official fallback).` : "Empty = official Creatorz app fallback. Paste YOUR application's ID to sign in through your own."} className="flex-1">
+                <Input value={clientId} onChange={(e) => setClientId(e.target.value)} placeholder="Your Discord application Client ID" className="font-mono text-[12px]" />
               </Field>
               <Button variant="primary" size="md" loading={status === "signing"} onClick={() => void signIn()}>
                 Sign in
@@ -538,7 +538,7 @@ function AccountTab() {
         </Row>
       </Section>
       <Section icon={<KeyRound className="size-4" />} title="Application">
-        <Row label="Discord Client ID" hint="Change it to sign in through your own Discord application." stack>
+        <Row label="Discord Client ID (your application)" hint="Your own app, or empty for the official Creatorz app fallback. Changing it does not sign you out of the current session." stack>
           <Input value={clientId} onChange={(e) => setClientId(e.target.value)} className="font-mono text-[12px]" />
         </Row>
         <Row label="Redirect URI" hint="Must match the Discord portal exactly." stack>
