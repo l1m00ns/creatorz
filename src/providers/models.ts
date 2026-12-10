@@ -1,7 +1,7 @@
 import type { CatalogModel } from "./catalog";
 import type { LocalModel, LocalModels } from "../lib/ipc";
 
-export type LocalAgent = "claude" | "codex";
+export type LocalAgent = "claude" | "codex" | "opencode";
 
 export function uniqueModelIds(ids: readonly string[]): string[] {
   return [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
@@ -18,6 +18,7 @@ export function mergeModels(catalog: CatalogModel[], discovered?: string[], cust
 
 /** Suggestions are labels, not a claim that the CLI account grants model access. */
 export function localModelSuggestions(agent: LocalAgent, catalog: CatalogModel[], current = ""): string[] {
+  if (agent === "opencode") return uniqueModelIds([current]);
   const aliases = agent === "claude" ? ["opus", "sonnet", "haiku", "fable"] : [];
   const candidates = catalog.filter((model) => model.tools && (agent === "claude" ? model.id.startsWith("claude-") : /^(gpt-[\d]|o[134](?:-|$))/.test(model.id)));
   return uniqueModelIds([current, ...aliases, ...candidates.map((model) => model.id)]);
@@ -126,5 +127,6 @@ function codexList(local: LocalModels | null, catalog: CatalogModel[]): LocalMod
 
 /** Everything a local agent can run: the CLI's own catalog merged with the live provider catalog. */
 export function localModelList(agent: LocalAgent, local: LocalModels | null, catalog: CatalogModel[]): LocalModel[] {
+  if (agent === "opencode") return local?.opencode ?? [];
   return agent === "claude" ? claudeList(local, catalog) : codexList(local, catalog);
 }

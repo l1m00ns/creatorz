@@ -64,6 +64,13 @@ function build(): SkillDoc[] {
     "creatorz-lua-development",
     "creatorz-roblox-scripting",
     "creatorz-roblox-ui",
+    "creatorz-designz",
+    "creatorz-picturz",
+    "creatorz-picturz-studio",
+    "creatorz-borrow",
+    "creatorz-zfight-audit",
+    "creatorz-forgegui",
+    "creatorz-game-development",
     "creatorz-roblox-instances",
     "creatorz-roblox-remote-events",
     "creatorz-roblox-datastore",
@@ -103,6 +110,7 @@ function build(): SkillDoc[] {
     "creatorz-iteration",
     "creatorz-quality-review",
     "creatorz-blender-bridge",
+    "creatorz-naming",
   ];
   return [...byId.values()].sort((a, b) => {
     const ia = order.indexOf(a.id),

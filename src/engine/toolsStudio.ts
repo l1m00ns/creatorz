@@ -2,7 +2,9 @@ import type { Schema, ToolDef } from "./tools";
 import { assetEmpty } from "../core/project";
 import { ipc, isTauri } from "../lib/ipc";
 import { useStudioLink } from "../store/studioLink";
-import { importClips, sendAsset, sendEffect, sendSound, studioRpc } from "./studioSend";
+import { importClips, importFileToStudio, sendAsset, sendEffect, sendSound, studioRpc } from "./studioSend";
+import { getAttachment } from "./importFile";
+import { base64ToBytes } from "../core/png";
 import { findEffect } from "./toolsVisualz";
 import { findSound } from "./toolsSoundz";
 import { arr, bool, en, int, num, obj, str } from "./toolkit";
@@ -271,7 +273,7 @@ export const STUDIO_TOOLS: ToolDef[] = [
       "Import one or every animation clip of this Creatorz project into a rig in Studio, exactly as authored: the same poses, keyframe times, easing, markers, loop and priority, rebuilt as KeyframeSequences and wired to the rig's Animator. Use this whenever the user asks to import or use a Creatorz animation; never recreate it with Luau, TweenService or set_pose, which produces a worse copy. The rig needs Motor6D bones named like the Creatorz parts (a rig sent with send_to_studio already has them); for an R15 or custom rig, pass `mapping` to rename bones, and keep in mind that different bone lengths retarget the motion rather than copying it. Returns temporary animation ids for this Studio and the pose names that found no bone.",
     schema: obj(
       {
-        target: str(PATH + " The rig Model to import into."),
+        target: str(PATH + " The rig Model to import into. Leave it out to use the selected rig, or the first rig in Workspace with an Animator."),
         clip: str("Clip name (default: every clip of the project)"),
         replace: bool("Replace a clip of the same name (default true)"),
         mapping: {
@@ -280,17 +282,59 @@ export const STUDIO_TOOLS: ToolDef[] = [
           additionalProperties: { type: "string" },
         },
       },
-      ["target"],
+      [],
     ),
     run: async (a, { doc }) => {
       await needConnection();
       const r = await importClips(doc.project, a.target, a.clip, a.replace !== false, undefined, a.mapping);
+      // (studio_import_file is defined below)
       const lines = r.clips.map((c) => `${c.name}: ${c.animationId} · ${c.keyframes} keyframes · ${c.path}`);
       const missing = r.missingBones?.length
         ? `\nWarning: no Motor6D named ${r.missingBones.join(", ")} under the rig: those poses will not move anything. Rename the bones or the Creatorz parts so they match.`
         : "";
       return `Imported exactly as authored into ${r.animator}:\n${lines.join("\n")}${missing}\n${r.note ?? ""}`;
     },
-    summarize: (a) => a.clip ?? a.target,
+    summarize: (a) => a.clip ?? a.target ?? "every clip",
+  },
+  {
+    name: "studio_import_file",
+    title: "Import file into Studio",
+    category: "studio",
+    mutates: true,
+    description:
+      "Import a model file (rbxm, rbxmx, glb, gltf, fbx, obj, stl, ply) from disk into the connected Studio place and READ its contents first: the result always starts with a summary of what is inside (classes, instance counts, script names/sources) so you know what you are importing before it lands. Files attached by the user in the chat are imported by name with attached_name; otherwise pass an absolute path (read through read_file_base64). With an Open Cloud key (Roblox panel) the file is uploaded as-is and inserted with LoadAsset, so meshes, scripts and references survive exactly. Without a key, a .rbxmx is rebuilt from its parsed tree, and .obj/.stl/.ply are rebuilt as a Creatorz project and sent as EditableMeshes. Use this whenever the user asks to import a file; never recreate a model by hand when the file itself can be imported.",
+    schema: obj(
+      {
+        attached_name: str("Name of a file attached in the chat (e.g. ‘Castle.rbxm’). Prefer this over path+data."),
+        path: str("Absolute path on disk to the model file."),
+        parent: str("Parent path in Studio (default Workspace)"),
+        position: arr(num("n"), "[x, y, z] position in Workspace"),
+      },
+      [],
+    ),
+    run: async (a) => {
+      await needConnection();
+      let base64: string | undefined;
+      let fileName = "";
+      if (a.attached_name) {
+        fileName = a.attached_name;
+        base64 = getAttachment(fileName);
+        if (!base64) throw new Error(`No attached file named ‘${fileName}’. Attached files: ${[...(await import("./importFile")).attachmentsList()].join(", ") || "(none)"}. Use a path instead.`);
+      } else if (a.path) {
+        fileName = a.path.split(/[\\/]/).pop() ?? a.path;
+        base64 = await ipc.readFileBase64(a.path);
+      }
+      if (!base64) throw new Error("Pass attached_name (chat attachment) or an absolute path to the file.");
+      try {
+        const { info, message } = await importFileToStudio(fileName, base64ToBytes(base64), { parent: a.parent, position: a.position });
+        const notes = info.notes.length ? `\nNotes: ${info.notes.join(" ")}` : "";
+        return `${info.summary}\n\n${message}${notes}`;
+      } catch (e) {
+        const info = await (await import("./importFile")).inspectImportFile(fileName, base64ToBytes(base64)).catch(() => null);
+        const summary = info ? `${info.summary}\nNote: ${info.notes.join(" ")}\n` : "";
+        throw new Error(`${summary}Import failed: ${e instanceof Error ? e.message : String(e)}`);
+      }
+    },
+    summarize: (a) => a.attached_name ?? a.path ?? "file",
   },
 ];

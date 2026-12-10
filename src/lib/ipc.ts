@@ -13,7 +13,7 @@ export interface BridgeInfo {
 }
 
 export interface ProviderStatus {
-  id: "claude" | "codex";
+  id: "claude" | "codex" | "opencode";
   name: string;
   installed: boolean;
   path?: string | null;
@@ -31,7 +31,7 @@ export interface AppPaths {
 
 export interface AgentStartRequest {
   runId: string;
-  provider: "claude" | "codex";
+  provider: "claude" | "codex" | "opencode";
   projectId: string;
   prompt: string;
   model?: string | null;
@@ -42,6 +42,8 @@ export interface AgentStartRequest {
   instructions: string;
   /** Reference images, decoded and written into the agent workspace by the backend */
   images?: { name: string; mimeType: string; data: string }[];
+  /** Attached model files (base64), written into workspace imports/ by the backend */
+  files?: { name: string; mimeType: string; data: string }[];
   executable?: string | null;
   disabledSkills: string[];
   blender?: { enabled: boolean; command: string; args: string[] } | null;
@@ -82,6 +84,31 @@ export interface StudioNode {
   path: string;
   name: string;
   class: string;
+}
+
+export interface FreebuffLoginStart {
+  loginUrl: string;
+  fingerprintHash: string;
+  expiresAt: string;
+}
+
+export interface FreebuffLoginPoll {
+  status: "pending" | "success" | "expired";
+  token?: string | null;
+  id?: string | null;
+  name?: string | null;
+  email?: string | null;
+}
+
+export interface FreebuffSessionInfo {
+  status: string;
+  instanceId?: string;
+  model?: string;
+  claimId?: string;
+  attemptId?: string;
+  message?: string;
+  error?: string;
+  [key: string]: unknown;
 }
 
 export interface DiscordProfile {
@@ -208,6 +235,62 @@ export async function onStudioLog(cb: (entries: StudioLogEntry[]) => void): Prom
   });
 }
 
+export interface VaultInfo {
+  url: string;
+  remoteSize: number | null;
+  downloadedBytes: number;
+  installed: boolean;
+  skills: VaultSkill[];
+}
+
+export interface VaultSkill {
+  id: string;
+  name: string;
+  description: string;
+}
+
+export interface VaultProgress {
+  phase: "download" | "extract" | "done";
+  downloaded: number;
+  total: number;
+  speedBps?: number;
+  etaSecs?: number | null;
+  done?: boolean;
+  files?: number;
+  bytes?: number;
+}
+
+export interface StoredNote {
+  id: string;
+  title: string;
+  body: string;
+  tags: string[];
+  updatedAt: number;
+}
+
+export interface StoredPack {
+  name: string;
+  files: number;
+  bytes: number;
+  audio: string[];
+  importedAt?: number;
+}
+
+export interface PicturzRecord {
+  id: string;
+  format?: string;
+  name: string;
+  file: string;
+  path: string;
+  bytes: number;
+  at: number;
+  meta?: unknown;
+}
+
+
+export interface CustomSkill { id: string; name: string; description: string }
+export interface CustomSkillImport { skills: string[]; count: number; installed: CustomSkill[]; files?: number; bytes?: number }
+
 export const ipc = {
   studioCaptureWindow: () => invoke<{ base64: string; width: number; height: number }>("studio_capture_window"),
   /** Streams the Studio window until studioLiveStop or another stream starts. */
@@ -223,6 +306,40 @@ export const ipc = {
   studioSend: (kind: string, name: string, payload: string) => invoke<string>("studio_send", { kind, name, payload }),
   studioInstallPlugin: () => invoke<{ path: string; iconFolders: number }>("studio_install_plugin"),
   robloxUploadAsset: (req: { apiKey: string; assetType: string; displayName: string; description: string; creatorType: string; creatorId: string; fileName: string; mime: string; base64: string }) => invoke<{ assetId: string }>("roblox_upload_asset", { req }),
+  /** One call to the Roblox Open Cloud API with the user's own key. */
+  robloxCloud: (req: { apiKey: string; method: string; path: string; body?: unknown; filePath?: string; fileField?: string; fileName?: string; mime?: string }) =>
+    invoke<{ status: number; ok: boolean; body: unknown }>("roblox_cloud_request", { req }),
+  /** One call to the ForgeGUI API (host locked in Rust). */
+  forgeguiRequest: (req: { apiKey: string; method: string; path: string; body?: unknown; idempotencyKey?: string }) =>
+    invoke<{ status: number; ok: boolean; body: unknown }>("forgegui_request", { req }),
+  forgeguiDownload: (req: { apiKey: string; fileId: string; savePath?: string }) =>
+    invoke<{ mime: string; bytes: number; base64?: string; path?: string }>("forgegui_download", { req }),
+  vaultInfo: () => invoke<VaultInfo>("vault_info"),
+  vaultSkills: () => invoke<VaultSkill[]>("vault_skills"),
+  vaultExtract: () => invoke<{ files: number; bytes: number }>("vault_extract"),
+  vaultRemove: () => invoke<void>("vault_remove"),
+  vaultCancel: () => invoke<void>("vault_cancel"),
+  vaultDownload: (onProgress: (p: VaultProgress) => void) => {
+    const ch = new Channel<VaultProgress>();
+    ch.onmessage = onProgress;
+    return invoke<{ downloaded: number; total: number; files: number; bytes: number }>("vault_download", { onProgress: ch, req: { resume: true } });
+  },
+  notesList: () => invoke<StoredNote[]>("notes_list"),
+  notesSave: (notes: StoredNote[]) => invoke<void>("notes_save", { notes }),
+  packsList: () => invoke<StoredPack[]>("packs_list"),
+  packImport: (name: string, zipPath: string) => invoke<StoredPack>("pack_import", { req: { name, zipPath } }),
+  packDelete: (name: string) => invoke<void>("pack_delete", { name }),
+  packAudioPath: (pack: string, file: string) => invoke<string>("pack_audio_path", { pack, file }),
+  readAudioBase64: (path: string) => invoke<{ mime: string; base64: string; bytes: number }>("read_audio_base64", { path }),
+  picturzSave: (req: { name: string; base64: string; format?: string; meta?: unknown }) => invoke<PicturzRecord>("picturz_save", { req }),
+  customSkillsList: () => invoke<CustomSkill[]>("custom_skills_list"),
+  customSkillImportZip: (zipPath: string) => invoke<CustomSkillImport>("custom_skill_import_zip", { zipPath }),
+  customSkillImportFolder: (folder: string) => invoke<CustomSkillImport>("custom_skill_import_folder", { folder }),
+  customSkillDelete: (id: string) => invoke<void>("custom_skill_delete", { id }),
+  customSkillRead: (id: string) => invoke<string>("custom_skill_read", { id }),
+  vaultSkillRead: (id: string) => invoke<string>("vault_skill_read", { id }),
+  picturzList: () => invoke<PicturzRecord[]>("picturz_list"),
+  picturzDelete: (id: string) => invoke<void>("picturz_delete", { id }),
   async bridgeInfo(): Promise<BridgeInfo | null> {
     if (!isTauri) return null;
     return invoke<BridgeInfo>("bridge_info");
@@ -236,11 +353,34 @@ export const ipc = {
       return [
         { id: "claude", name: "Claude Code", installed: false, authenticated: false, authHint: "Desktop app required" },
         { id: "codex", name: "Codex", installed: false, authenticated: false, authHint: "Desktop app required" },
+        { id: "opencode", name: "OpenCode", installed: false, authenticated: false, authHint: "Desktop app required" },
       ];
     return invoke<ProviderStatus[]>("detect_providers");
   },
   async openLoginTerminal(provider: string, executable?: string | null) {
     return invoke<void>("open_login_terminal", { provider, executable: executable ?? null });
+  },
+  async freebuffLoginStart(): Promise<FreebuffLoginStart> {
+    if (!isTauri) throw new Error("Freebuff sign-in needs the desktop app");
+    return invoke<FreebuffLoginStart>("freebuff_login_start");
+  },
+  async freebuffLoginPoll(): Promise<FreebuffLoginPoll> {
+    if (!isTauri) throw new Error("Freebuff sign-in needs the desktop app");
+    return invoke<FreebuffLoginPoll>("freebuff_login_poll");
+  },
+  async freebuffMe(token: string): Promise<{ id?: string; email?: string; name?: string }> {
+    return invoke<{ id?: string; email?: string; name?: string }>("freebuff_me", { token });
+  },
+  async freebuffLogout(token: string) {
+    if (!isTauri) return;
+    await invoke("freebuff_logout", { token }).catch(() => undefined);
+  },
+  async freebuffSession(token: string, model: string): Promise<FreebuffSessionInfo> {
+    return invoke<FreebuffSessionInfo>("freebuff_session", { token, model });
+  },
+  async freebuffSessionEnd(token: string, instanceId: string) {
+    if (!isTauri) return;
+    await invoke("freebuff_session_end", { token, instanceId }).catch(() => undefined);
   },
   async installMcp(target: "claude" | "codex", executable?: string | null) {
     return invoke<string>("install_mcp", { target, executable: executable ?? null });
@@ -276,6 +416,19 @@ export const ipc = {
   async githubLatestRelease(owner: string, repo: string): Promise<GitHubRelease> {
     if (!isTauri) throw new Error("Update checks need the desktop app");
     return invoke<GitHubRelease>("github_latest_release", { owner, repo });
+  },
+  /** Downloads a release asset (MSI/setup) to the app-data updates folder; progress arrives on `onUpdateProgress`. */
+  async githubDownloadAsset(url: string, fileName: string): Promise<string> {
+    if (!isTauri) throw new Error("Downloading updates needs the desktop app");
+    return invoke<string>("github_download_asset", { url, fileName });
+  },
+  /** Launches a downloaded installer from the updates folder and quits the app so it can replace the binary. */
+  async githubInstallDownloaded(path: string): Promise<void> {
+    if (!isTauri) throw new Error("Installing updates needs the desktop app");
+    await invoke("github_install_downloaded", { path });
+  },
+  onUpdateProgress(cb: (p: { file: string; downloaded: number; total: number }) => void): Promise<() => void> {
+    return listen<{ file: string; downloaded: number; total: number }>("creatorz:update-download", (e) => cb(e.payload));
   },
   async bridgeApply(id: string, entry: unknown) {
     return invoke<{ path: string; backup: string | null; bytes: number }>("bridge_apply", { id, entry });
@@ -420,6 +573,7 @@ export interface LocalModel {
 export interface LocalModels {
   claude: LocalModel[];
   codex: LocalModel[];
+  opencode: LocalModel[];
   /** "live" = refreshed through `codex debug models`, "cache" = models_cache.json */
   codex_source?: "live" | "cache" | "none";
   codex_fetched_at?: number | null;

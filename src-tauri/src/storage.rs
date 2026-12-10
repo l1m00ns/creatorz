@@ -67,7 +67,9 @@ fn write_dir(d: &Dir, base: &Path) -> std::io::Result<()> {
 }
 
 /// Copy the embedded skills into `<workspace>/.claude/skills` (Claude Code) and `<workspace>/.agents/skills` (Codex).
-pub fn install_skills(workspace: &Path, disabled: &[String]) -> Result<(), String> {
+/// When `vault_skills` points at an installed vault skills folder, those skills are copied too
+/// (skipping the disabled list) — this is how the downloaded Lih Folt Vault V2 reaches the agents.
+pub fn install_skills(workspace: &Path, disabled: &[String], vault_skills: Option<&Path>, custom_skills: Option<&Path>) -> Result<(), String> {
     for target in [workspace.join(".claude").join("skills"), workspace.join(".agents").join("skills")] {
         if target.exists() {
             let _ = std::fs::remove_dir_all(&target);
@@ -84,8 +86,56 @@ pub fn install_skills(workspace: &Path, disabled: &[String]) -> Result<(), Strin
             }
             write_dir(skill, &target).map_err(|e| e.to_string())?;
         }
+        if let Some(vault_root) = vault_skills {
+            copy_tree_skills(vault_root, &target, disabled);
+        }
+    }
+    if let Some(custom_root) = custom_skills {
+        if custom_root.is_dir() {
+            for target in [workspace.join(".claude").join("skills"), workspace.join(".agents").join("skills")] {
+                let _ = std::fs::create_dir_all(&target);
+                copy_tree_skills(custom_root, &target, disabled);
+            }
+        }
     }
     Ok(())
+}
+
+/// Recursively copy every `<dir>/SKILL.md` folder of the vault into the workspace skills target.
+fn copy_tree_skills(root: &Path, target: &Path, disabled: &[String]) {
+    fn walk(dir: &Path, target: &Path, disabled: &[String]) {
+        let Ok(entries) = std::fs::read_dir(dir) else { return };
+        for e in entries.flatten() {
+            let p = e.path();
+            if !p.is_dir() {
+                continue;
+            }
+            let name = p.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default();
+            if disabled.iter().any(|d| d == &name) {
+                continue;
+            }
+            if p.join("SKILL.md").exists() {
+                copy_dir_recursive(&p, &target.join(&name));
+            } else {
+                walk(&p, target, disabled);
+            }
+        }
+    }
+    walk(root, target, disabled);
+}
+
+pub(crate) fn copy_dir_recursive(src: &Path, dst: &Path) {
+    let _ = std::fs::create_dir_all(dst);
+    let Ok(entries) = std::fs::read_dir(src) else { return };
+    for e in entries.flatten() {
+        let p = e.path();
+        let out = dst.join(e.file_name());
+        if p.is_dir() {
+            copy_dir_recursive(&p, &out);
+        } else if let Ok(bytes) = std::fs::read(&p) {
+            let _ = std::fs::write(&out, bytes);
+        }
+    }
 }
 
 #[tauri::command]

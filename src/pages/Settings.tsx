@@ -16,13 +16,14 @@ import { agentLabel } from "../agent/runner";
 import { AgentLogo } from "../components/ProviderLogo";
 import { LocalModelField } from "../components/ModelPicker";
 import { LanguagePicker } from "../components/LanguagePicker";
+import { useT } from "../i18n";
 import { Button, Field, Input, Select, Switch, Textarea } from "../components/ui";
 import { LogoMark, Wordmark } from "../components/Logo";
 import { cn } from "../lib/utils";
 import { logger } from "../lib/logger";
 import type { LogLevel } from "../lib/logger";
 
-type TabId = "account" | "models" | "usage" | "appearance" | "generation" | "bridges" | "roblox" | "github" | "developer" | "data";
+type TabId = "account" | "models" | "usage" | "appearance" | "generation" | "bridges" | "roblox" | "github" | "forgegui" | "developer" | "data";
 
 const TABS: { id: TabId; label: string; icon: typeof Box }[] = [
   { id: "account", label: "Account", icon: UserRound },
@@ -33,6 +34,7 @@ const TABS: { id: TabId; label: string; icon: typeof Box }[] = [
   { id: "bridges", label: "Bridges & MCP", icon: Link2 },
   { id: "roblox", label: "Roblox", icon: Server },
   { id: "github", label: "GitHub & updates", icon: GitBranch },
+  { id: "forgegui", label: "ForgeGUI", icon: Sparkles },
   { id: "developer", label: "Developer", icon: Bug },
   { id: "data", label: "Data & about", icon: Info },
 ];
@@ -70,7 +72,55 @@ function fmt(n: number) {
   return String(Math.round(n));
 }
 
+function ForgeGuiTab({ settings, sub }: { settings: S; sub: <K extends keyof S>(k: K, patch: Partial<S[K]>) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [account, setAccount] = useState<string | null>(null);
+  const key = settings.forgegui.apiKey.trim();
+  const test = async () => {
+    if (!key) { toast.error("Add your ForgeGUI API key first"); return; }
+    if (!isTauri) { toast.error("ForgeGUI needs the desktop app"); return; }
+    setBusy(true); setAccount(null);
+    try {
+      const r = await ipc.forgeguiRequest({ apiKey: key, method: "GET", path: "/api/v1/account" });
+      const body = typeof r.body === "object" && r.body !== null ? (r.body as Record<string, unknown>) : {};
+      const credits = (body.credits as Record<string, unknown> | undefined)?.available;
+      const eligible = body.generation_eligible;
+      setAccount(r.ok ? `Connected — ${credits !== undefined ? `${credits} credits available` : "key accepted"}${eligible === false ? " (workspace is not eligible to generate)" : ""}` : `ForgeGUI answered ${r.status}: ${JSON.stringify(body).slice(0, 300)}`);
+      if (r.ok) toast.success("ForgeGUI connected");
+    } catch (e) {
+      setAccount(`Could not reach ForgeGUI: ${String(e)}`);
+    } finally { setBusy(false); }
+  };
+  return (
+    <>
+      <Section icon={<Sparkles className="size-4" />} title="ForgeGUI" description="Generate thumbnails, GUIs, icons, avatars, 3D models, music, SFX and animations from text — billed on your ForgeGUI workspace credits.">
+        <Row label="ForgeGUI API key" hint="Created at forgegui.dev → Dashboard → API Keys. Stored locally only, sent only to forgegui.dev through the app's locked proxy. Leave empty to disable — Creatorz works normally without it." stack>
+          <Input type="password" value={settings.forgegui.apiKey} onChange={(e) => sub("forgegui", { apiKey: e.target.value })} placeholder="Paste a ForgeGUI workspace API key" className="font-mono text-[12px]" />
+        </Row>
+        <Row label="Test connection" hint="Calls GET /api/v1/account with your key and shows your credit balance.">
+          <Button size="sm" variant="white" icon={<Check className="size-3.5" />} loading={busy} onClick={() => void test()}>
+            Test
+          </Button>
+        </Row>
+        {account && <div className="px-5 py-3 text-[12px] text-fg-3">{account}</div>}
+      </Section>
+      <Section icon={<Info className="size-4" />} title="How it is used">
+        <Row label="From the chat" hint="Type @picturz in a brief: the agent generates an image with code (Picturz) or, when a key is set, calls ForgeGUI generations — thumbnails, icons, GUIs, avatars, clothing, 3D models, music, SFX and R15 animations.">
+          <span className="text-[11.5px] text-fg-4"> Picturz page · tools</span>
+        </Row>
+        <Row label="Results" hint="Every generated file lands in My Stuff → Picturz so you can reuse it in Designz, Soundz, Studio or as a reference image.">
+          <span className="text-[11.5px] text-fg-4">automatic</span>
+        </Row>
+        <Row label="Limits (ForgeGUI)" hint="10 writes + 120 reads per minute, 2 active generations, Idempotency-Key required on POST. Errors are structured (401 bad key, 402 credits, 403 paid access) and shown as-is.">
+          <span className="text-[11.5px] text-fg-4">forgegui.dev/api/v1</span>
+        </Row>
+      </Section>
+    </>
+  );
+}
+
 export function Settings() {
+  const t = useT();
   const [tab, setTab] = useState<TabId>("account");
   const settings = useApp((s) => s.settings);
   const update = useApp((s) => s.updateSettings);
@@ -124,16 +174,22 @@ export function Settings() {
                     Manage {catalog.length} providers <ArrowRight className="size-3.5" />
                   </span>
                 </button>
-                {(["claude", "codex"] as const).map((id) => (
+                {(["claude", "codex", "opencode"] as const).map((id) => (
                   <Row
                     key={id}
                     label={
                       <span className="flex items-center gap-2">
                         <AgentLogo agent={{ kind: id }} size={20} />
-                        {id === "claude" ? "Claude Code" : "Codex"} model
+                        {id === "claude" ? "Claude Code" : id === "codex" ? "Codex" : "OpenCode"} model
                       </span>
                     }
-                    hint={id === "claude" ? "Aliases, every current Claude version, and the models set in your Claude Code config." : "Your ChatGPT plan's models, fetched through `codex debug models`."}
+                    hint={
+                      id === "claude"
+                        ? "Aliases, every current Claude version, and the models set in your Claude Code config."
+                        : id === "codex"
+                          ? "Your ChatGPT plan's models, fetched through `codex debug models`."
+                          : "Every model \`opencode models\` lists: Zen free models and whatever you connected with `opencode auth login`."
+                    }
                     stack
                   >
                     <LocalModelField agent={id} />
@@ -176,12 +232,12 @@ export function Settings() {
 
           {tab === "appearance" && (
             <>
-              <Section icon={<Globe className="size-4" />} title="Language" description="Chosen at first start. The agent replies in this language; change it anytime.">
+              <Section icon={<Globe className="size-4" />} title={t("settings.language")} description={t("settings.languageHint")}>
                 <div className="px-5 py-4">
                   <LanguagePicker value={settings.language} onChange={(language) => update({ language })} />
                 </div>
               </Section>
-              <Section icon={<Palette className="size-4" />} title="Theme" description="The whole surface scale, not just the accent.">
+              <Section icon={<Palette className="size-4" />} title={t("theme.title")} description="The whole surface scale, not just the accent.">
                 <div className="grid grid-cols-2 gap-2 px-5 py-4">
                   {(Object.keys(THEMES) as ThemeId[]).map((id) => {
                     const on = settings.theme.id === id;
@@ -198,18 +254,13 @@ export function Settings() {
                         className={cn("group flex items-center gap-3 rounded-xl p-2.5 text-left transition-all", on ? "bg-white/[0.07] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.14)]" : "hover:bg-white/[0.035]")}
                       >
                         <span className="relative grid h-12 w-16 shrink-0 place-items-center overflow-hidden rounded-lg ring-1 ring-white/10" style={{ background: t.swatch[0] }}>
-                          {t.wallpaper ? (
-                            <img src={t.wallpaper} alt="" className="absolute inset-0 size-full object-cover opacity-80 transition-transform duration-500 group-hover:scale-105" />
-                          ) : (
-                            <span className="absolute inset-x-2 bottom-1.5 top-3 rounded-md" style={{ background: t.swatch[1] }} />
-                          )}
+                          <span className="absolute inset-x-2 bottom-1.5 top-3 rounded-md" style={{ background: t.swatch[1] }} />
                           <span className="absolute inset-0 bg-gradient-to-t from-black/55 to-transparent" />
                           <span className="absolute left-2 top-1.5 size-1.5 rounded-full" style={{ background: t.accent ? ACCENTS[t.accent].a : ACCENTS[settings.appearance.accent].a }} />
-                          {t.tag && <span className="absolute bottom-1 right-1 rounded bg-black/55 px-1 py-px text-[8px] font-semibold uppercase tracking-wide text-white/90">{t.tag}</span>}
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="flex items-center gap-1.5 text-[12.5px] font-medium text-fg">
-                            <span className={cn(t.wallpaper && "cz-display text-[14px]")}>{t.label}</span> {on && <Check className="size-3 text-ok" />}
+                            <span>{t.label}</span> {on && <Check className="size-3 text-ok" />}
                           </span>
                           <span className="line-clamp-2 text-[10.5px] leading-snug text-fg-4">{t.hint}</span>
                         </span>
@@ -234,34 +285,12 @@ export function Settings() {
                     className="w-56 accent-[var(--cz-accent)]"
                   />
                 </Row>
-                <Row label="Corner radius" hint={`${settings.theme.radius}px`}>
+                <Row label={t("theme.cornerRadius")} hint={`${settings.theme.radius}px`}>
                   <input type="range" min={0} max={16} step={1} value={settings.theme.radius} onChange={(e) => sub("theme", { radius: Number(e.target.value) })} className="w-56 accent-[var(--cz-accent)]" />
                 </Row>
-                <Row label="Theme wallpaper" hint={THEMES[settings.theme.id].wallpaper ? "The signature 4K backdrop, dimmed behind translucent panels." : "Only the signature themes (Vice City, Strawberry Kitty, Webhead) ship a backdrop."}>
-                  <Switch checked={settings.theme.wallpaper} onChange={(v) => sub("theme", { wallpaper: v })} />
-                </Row>
-                <Row label="Theme typography" hint="Display faces for headings, the boot screen and signature cards. Body copy stays Geist for legibility.">
+                <Row label={t("theme.typography")} hint={t("theme.typographyHint")}>
                   <Switch checked={settings.theme.themedType} onChange={(v) => sub("theme", { themedType: v })} />
                 </Row>
-                {THEMES[settings.theme.id].wallpaper && (
-                  <Row label="Auto-tune this theme" hint="Re-applies the theme's own accent, corner radius and density.">
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      icon={<Wand2 className="size-3.5" />}
-                      onClick={() => {
-                        const t = THEMES[settings.theme.id];
-                        update({
-                          appearance: t.accent ? { ...settings.appearance, accent: t.accent } : settings.appearance,
-                          theme: { ...settings.theme, radius: t.radius ?? settings.theme.radius, wallpaper: true, themedType: true },
-                        });
-                        toast.success(`${t.label} tuned`);
-                      }}
-                    >
-                      Auto-tune
-                    </Button>
-                  </Row>
-                )}
               </Section>
 
               <Section icon={<Sparkles className="size-4" />} title="Accent & motion">
@@ -375,6 +404,7 @@ export function Settings() {
             </>
           )}
 
+          {tab === "forgegui" && <ForgeGuiTab settings={settings} sub={sub} />}
           {tab === "developer" && (
             <>
               <Section icon={<Bug className="size-4" />} title="DevTools" description="Steps, network, running agents, state and frame rate, styled like the app.">
@@ -531,7 +561,7 @@ function FallbackPicker() {
   const value = current ? (current.kind === "api" ? `${current.provider}::${current.model}` : current.kind) : "none";
   const pick = (v: string) => {
     if (v === "none") return update({ fallback: null });
-    if (v === "claude" || v === "codex") return update({ fallback: { kind: v } });
+    if (v === "claude" || v === "codex" || v === "opencode") return update({ fallback: { kind: v } });
     const [provider, model] = v.split("::");
     if (provider && model) update({ fallback: { kind: "api", provider, model } });
   };
@@ -541,6 +571,7 @@ function FallbackPicker() {
         <option value="none">None</option>
         <option value="claude">Claude Code (local)</option>
         <option value="codex">Codex (local)</option>
+        <option value="opencode">OpenCode (local)</option>
         {connected.map((p) => (
           <optgroup key={p.id} label={p.name}>
             {modelsOf(p)

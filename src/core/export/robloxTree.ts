@@ -15,6 +15,7 @@ export interface TreeNode {
   Children?: TreeNode[];
   mesh?: MeshChunk;
   Attributes?: Record<string, number | string | boolean>;
+  Tags?: string[];
   /** Pixels to upload, then set as this instance's Texture */
   texture?: { key: string; w: number; h: number; rgba: string; property?: string };
   Source?: string;

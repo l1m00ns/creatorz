@@ -22,6 +22,8 @@ import { PatchNotes } from "./pages/PatchNotes";
 import { UpdateBanner } from "./components/UpdateBanner";
 import { useUpdates } from "./store/updates";
 import { Designz } from "./pages/Designz";
+import { MyStuff } from "./pages/MyStuff";
+import { Picturz } from "./pages/Picturz";
 import { Home } from "./pages/Home";
 import { Playground } from "./pages/Playground";
 import { AnimatorzLanding } from "./pages/AnimatorzLanding";
@@ -168,7 +170,7 @@ export default function App() {
                   exit={{ opacity: 0, transition: { duration: 0.06 } }}
                   className="h-full"
                 >
-                  {view === "playground" ? <Playground /> : view === "animatorz" ? <AnimatorzLanding /> : view === "home" ? <Home /> : view === "library" ? <Library /> : view === "providers" ? <Providers /> : view === "skills" ? <SkillsPage /> : view === "bridges" ? <Bridges /> : view === "patchNotes" ? <PatchNotes /> : view === "designz" ? <Designz /> : <Settings />}
+                  {view === "playground" ? <Playground /> : view === "animatorz" ? <AnimatorzLanding /> : view === "home" ? <Home /> : view === "library" ? <Library /> : view === "providers" ? <Providers /> : view === "skills" ? <SkillsPage /> : view === "bridges" ? <Bridges /> : view === "patchNotes" ? <PatchNotes /> : view === "designz" ? <Designz /> : view === "mystuff" ? <MyStuff /> : view === "picturz" ? <Picturz /> : <Settings />}
                 </motion.div>
               </AnimatePresence>
             </motion.main>

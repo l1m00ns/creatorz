@@ -19,10 +19,102 @@ export interface Release {
   sections: ReleaseSection[];
 }
 
-export const CURRENT_VERSION = "2.0.2";
+export const CURRENT_VERSION = "3.0.3";
 export const CURRENT_VERSION_KEY = "creatorz.seenVersion";
 
 export const RELEASES: Release[] = [
+  {
+    version: "3.0.3",
+    date: "2026-12-10",
+    name: "Clean installer, real auto-update",
+    summary: "The custom setup app is gone for good: releases are the standard Tauri MSI/NSIS, and the built-in updater now points at l1m00ns/creatorz, downloads the newest release asset and runs it — with progress, fallbacks and a release-notes view.",
+    sections: [
+      {
+        title: "Install & updates",
+        items: [
+          { tag: "breaking", title: "Custom installer removed", detail: "The standalone installer/ app is deleted completely — folder, build scripts and gitignore leftovers. Releases are just the Tauri MSI and NSIS setup attached to a GitHub release." },
+          { tag: "new", title: "Auto-update from l1m00ns/creatorz", detail: "The release repository defaults to l1m00ns/creatorz (existing installs on the old placeholder migrate automatically). The updater detects the latest published release, picks the MSI asset for this exact version (falling back to any Creatorz MSI, then the NSIS setup), downloads it with live progress, and launches it. A missing release asset, a 404 or a network failure degrade to a clean message instead of a broken banner." },
+          { tag: "improved", title: "Release notes in the update banner", detail: "The banner now shows the new version, then renders the release body as Markdown so you can read what changed before installing." },
+          { tag: "fixed", title: "Update banner reliability", detail: "Asset matching is case-insensitive on the exact Creatorz_<version>_x64_en-US.msi name first, then the family patterns; the six-hour check throttle and dismiss-by-tag behaviour are unchanged." },
+        ],
+      },
+      {
+        title: "Carried over from 3.0.2",
+        items: [
+          { tag: "new", title: "Picturz Studio", detail: "A full visual editor beside the code tab: drag/resize on canvas, named layers with hide/reorder, properties panel, templates, undo/redo — same deterministic canvas spec." },
+          { tag: "new", title: "Borrow between your models", detail: "borrow_list + borrow_from_project copy parts, regions, animations or sounds from other Library models you own; the source is never modified." },
+        ],
+      },
+    ],
+  },
+  {
+    version: "3.0.2",
+    date: "2026-12-10",
+    name: "My Stuff, Picturz & Library",
+    summary: "Picturz renders exact images from a scene spec (canvas, no SVG), My Stuff is one searchable home for notes, packs and renders, custom skill packs import automatically, and the MCP toolset grows to cover everything.",
+    sections: [
+      {
+        title: "New",
+        items: [
+          { tag: "new", title: "Picturz Studio — a real visual editor", detail: "Picturz grows a full studio beside the code tab: drag shapes on the canvas, resize from the corner handle, reorder/named/hide layers, align to the canvas, edit colours, rotation, opacity, shadows and text in the properties panel, snap to grid, undo/redo (Ctrl+Z), templates and presets, then render & save or download the PNG. Coordinates stay 0–1 fractions, so designs rescale to any size." },
+          { tag: "new", title: "Borrow from your other models", detail: "The agent can now take elements from models you already own: borrow_list inventories another Library model, borrow_from_project copies a whole part (voxels, shapes, children, pivots), a voxel region, an animation (tracks remapped — borrow the part first) or a sound into the current build. The source model is never touched. A new borrow-asset MCP prompt and the creatorz-borrow skill teach the workflow." },
+          { tag: "new", title: "Picturz — exact images, properly", detail: "A real canvas engine now renders a declarative scene spec (gradients, measured wrapping text, shapes, seeded grain, vignette) to PNG. Coordinates are pixels or 0–1 fractions, so one spec renders at any preset: roblox-thumb, youtube-thumb, og, icon, gui-16x9, story-9x16, post-4x5, avatar, model-card, banner. Same spec, same pixels, every time. SVG and legacy scenes still work as compat." },
+          { tag: "new", title: "My Stuff tab", detail: "Notes, imported packs (SFX and asset zips), projects and Picturz renders in one place, searchable. @mystuff digs through it: the agent pulls real items, reads them and answers from what actually exists." },
+          { tag: "new", title: "Custom skill packs", detail: "Import a .zip or a folder of skills (Skills → Library → Custom skills, or the skills_import_pack tool). They install automatically, merge into every agent workspace (.claude/skills + .agents/skills) on the next run, and are readable by the agent and as MCP resources." },
+          { tag: "new", title: "Lih Folt Vault V2 in Library", detail: "The Library tab downloads the ~1.40 GB vault with live progress, speed, ETA and resumable pause, extracts it and installs its 22 skills into every agent workspace. skills_list_custom and vault_status expose it to MCP clients." },
+          { tag: "new", title: "MCP: everything, everywhere", detail: "New tools: skills_import_pack, skills_list_custom, skills_read, vault_status, notes_manage, packs_manage, picturz_list, app_navigate, app_status, library_inspect_file — plus custom and vault skills as resources and two new prompts (exact-image, skill-pack). Long operations get proper timeouts on the bridge." },
+          { tag: "new", title: "Naming & organization skill", detail: "A bundled agent skill (creatorz-naming) teaches clean Studio/file naming, versioning and where everything lives, so files, instances and renders land tidy by default." },
+          { tag: "new", title: "Conversation rewind", detail: "Every agent message carries a rewind button: conversation history rolls back to that point without reverting a single voxel or Studio change." },
+          { tag: "new", title: "ForgeGUI over the proxy", detail: "Generations save with their real format (png, jpg, mp3, glb…), audio and model outputs stop being forced to .png, and the Picturz gallery shows the true type of every file." },
+        ],
+      },
+      {
+        title: "Improved",
+        items: [
+          { tag: "improved", title: "Boot screen, polished", detail: "The staged boot gains life: the wordmark assembles letter by letter with an accent rule under it, the mark is orbited by a counter-rotating ring and floating voxels, the step list is numbered and highlighted while active, and the frame corners plus a version/percent footer finish the composition. Real progress, same steps." },
+          { tag: "improved", title: "Pack audio you can hear", detail: "A sound built from a pack file now stores its real samples and plays verbatim in Soundz, instead of a silent placeholder layer." },
+          { tag: "improved", title: "Model import, seriously", detail: "studio_import_file now always returns the file's contents first — even when the import itself fails — under a clean derived name (cleanImportName). The .rbxmx tree fallback carries Rect and NumberRange properties, wraps multi-root files in a Folder, dedupes its notes, and reads library_inspect_file on any file before you import it." },
+          { tag: "improved", title: "Picturz page", detail: "The Studio writes a spec as JSON with a live preview (debounced, sequential), auto-preview toggle, and a gallery with real format badges and downloads. No more SVG textarea." },
+          { tag: "improved", title: "MCP instructions", detail: "The server now describes My Stuff, Picturz, skill packs and the vault for every connected client, so external agents find the right tool first try." },
+        ],
+      },
+    ],
+  },
+  {
+    version: "3.0.1",
+    date: "2026-12-09",
+    name: "Studio 3.0",
+    summary: "Designz becomes a real design studio, the agent can act on the Roblox account through Open Cloud, the MCP server exposes the skills and prompts, animations import into any rig, Freebuff is a first-class agent, and every project can hold several models. The approval dialog is gone.",
+    sections: [
+      {
+        title: "New",
+        items: [
+          { tag: "new", title: "Designz studio", detail: "1280×720 artboard with layers, multi-selection, align and distribute, undo/redo, rulers, zoom, pan, snapping and preview. 1,600+ searchable Lucide icons, 84 fonts, 30 interface blocks, 26 gradients, shadows, glows, strokes and blur. Export to Luau (UIGradient, UICorner, UIStroke, frames for shadow and glow), SVG (real gradients, filters and icon paths) and JSON." },
+          { tag: "new", title: "Roblox account actions", detail: "account_status, account_cloud, account_publish_place, account_upload_asset, account_datastore and account_asset_info run on the user's account through Open Cloud with their own key: publish a place, upload assets, read and write data stores, change experiences and places. The key's scopes are the limit; account_cloud takes dry_run to show an exact request first." },
+          { tag: "new", title: "Several models per project", detail: "A project can hold several separate models, linked by collection: create a new model from the playground switcher or the library, each with its own parts, rig, clips, effects and sounds, and open any of them in one click." },
+          { tag: "new", title: "MCP 2", detail: "The MCP server exposes every skill as a resource (creatorz://skill/<id>), five workflow prompts (build-game, design-ui, audit-place, asset-to-studio, account-task), a CREATORZ_TOOLS filter for focused sessions, and instructions that describe assets, Studio, the account and Designz." },
+          { tag: "new", title: "Freebuff first-class", detail: "Freebuff is pinned at the top of Providers and appears as the first agent in the model picker: sign in with a freebuff.com account, no API key, and use its free models like Claude, Codex or OpenCode." },
+          { tag: "new", title: "Fast analysis", detail: "The magnifier in the agent header asks a read-only model what the current asset is and what to fix next, with at most eight read tools, so it costs little and never changes the asset." },
+          { tag: "new", title: "Animation import that just works", detail: "studio_import_animation now finds the rig itself when target is omitted (the Studio selection, then the first rig in Workspace with an Animator). The skill documents bone mapping, missing bones, verification and publishing. Clips are imported exactly as authored, never re-keyed." },
+          { tag: "new", title: "Skills 3.0", detail: "New creatorz-designz skill (design system, blocks, effects, handoff, cloning), a Designz-to-CreatorzUI mapping and states checklist in creatorz-roblox-ui, a code quality bar in creatorz-lua-development, an animation import troubleshooting section, and an interface review checklist in creatorz-quality-review." },
+        ],
+      },
+      {
+        title: "Improved",
+        items: [
+          { tag: "improved", title: "Designz interface", detail: "A library rail (Layers, Blocks, Icons, Effects, Fonts), a live inspector with layer, type, border, effects and order, a ruler canvas with grid and preview, and keyboard shortcuts (Ctrl Z/Y/D/A, arrows, Delete)." },
+          { tag: "improved", title: "Roblox Studio plugin", detail: "Animation import auto-detects the rig, the widget keeps live place and selection info, undo/redo/copy log stay one click away, and reconnection survives an expired token. The plugin is repackaged in the app." },
+          { tag: "improved", title: "Model picker and Providers", detail: "Freebuff sits above the local agents with its account and model count, Providers pins it first, and the catalog keeps its free models." },
+        ],
+      },
+      {
+        title: "Removed",
+        items: [
+          { tag: "breaking", title: "Approval dialogs", detail: "Creatorz no longer stops tool calls on an approval dialog. Account actions run directly with the Open Cloud key; the scopes chosen on Creator Hub are the permission boundary, and dry_run remains for inspecting a destructive request." },
+        ],
+      },
+    ],
+  },
   {
     version: "2.0.2",
     date: "2026-12-09",
@@ -118,7 +210,7 @@ export const RELEASES: Release[] = [
           { tag: "new", title: "GitHub device flow", detail: "Paste your OAuth App Client ID, approve a code on GitHub, and the token stays on this machine. No client secret, no password." },
           { tag: "new", title: "Push the active asset", detail: "Writes the .crz project, a Markdown summary and the Designz JSON to creatorz/ in the chosen repo and branch, updating existing files." },
           { tag: "new", title: "GitHub releases updater", detail: "Reads the latest release of the repository you configure, compares it with this build and shows a quiet banner with the download link. At most one check every six hours." },
-          { tag: "new", title: "Standalone installer", detail: "installer/ is its own Tauri app with the Creatorz look: silent MSI download from a URL you set, checksum check, install folder, desktop and Start menu shortcuts, progress and launch." },
+          { tag: "breaking", title: "Standalone installer removed", detail: "Removed in 3.0.3. Releases ship the standard Tauri MSI and NSIS setup only; the updater installs straight from GitHub Releases." },
         ],
       },
       {
@@ -133,7 +225,7 @@ export const RELEASES: Release[] = [
         items: [
           { tag: "improved", title: "Freebuff API", detail: "Freebuff stays a first-class MCP bridge. Its private API is not integrated: it is not a documented public interface, and signing in as another client would break without notice." },
           { tag: "improved", title: "Bridge quotas", detail: "There is no universal quota endpoint across agents; the Usage tab tracks Creatorz's own runs and budgets rather than inventing per-client numbers." },
-          { tag: "improved", title: "Installer URL", detail: "The installer ships with a placeholder RELEASE_URL in installer/src-tauri/src/config.rs: set it to your release asset before building the setup." },
+          { tag: "improved", title: "Installer URL", detail: "Removed in 3.0.3 with the custom setup. Publish a GitHub release with the .msi (or the -setup.exe) attached and the updater finds it automatically." },
         ],
       },
     ],

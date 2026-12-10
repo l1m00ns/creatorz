@@ -63,6 +63,21 @@ Reads come back typed: `{t: "Vector3", v: [x, y, z]}`, `{t: "Enum", name: "Neon"
 | `studio_publish_animation` | Opens Roblox's upload window for a KeyframeSequence; the user confirms |
 | `studio_undo`, `studio_redo` | Studio's history |
 | `send_to_studio` | Asset, effect or sound of this Creatorz project, with `parent` and `position` |
+| `studio_import_file` | Import a model file the user attached (or any path on disk): reads its contents, then uploads it to Open Cloud and inserts it in Studio |
+
+### Importing user files
+
+The user can attach model files in the chat (`.rbxm`, `.rbxmx`, `.glb`, `.gltf`, `.fbx`, `.obj`, `.stl`, `.ply`; 20 MB max each). Before you see the message, Creatorz reads the file and puts its contents in your prompt: classes and property names for `.rbxm`, the instance tree for `.rbxmx`, readable strings for the rest. Use that summary — do not ask the user what is inside a file they just attached.
+
+`studio_import_file` inserts an attached file into the connected Studio:
+
+- Give `attached_name` (the file name) for an attachment — the bytes are already registered, no need to re-send them. Give `path` for any file on disk.
+- Optional `parent` (dot path) and `position` (`[x, y, z]`, feet at that point). Without them the model lands in Workspace where the camera looks.
+- `.rbxm` / `.rbxmx` / `.glb` / `.gltf` / `.fbx` with an Open Cloud key: uploaded as a Model asset (20 MB max per upload) and inserted with `LoadAsset`, so meshes, scripts and references survive exactly.
+- `.rbxmx` without a key: rebuilt from the parsed tree. Plain properties, scripts, attributes and internal references survive; exotic property types and MeshParts without a MeshId may be lost — the tool result says what was skipped.
+- `.obj` / `.stl` / `.ply`: converted into this project (normalized to 32 grid units), then sent like any imported model.
+
+After the import, verify with `studio_search`/`studio_inspect` or a screenshot and report where the model landed. If it needed an Open Cloud key and there is none, say so plainly and name the setting (Creatorz → Roblox Studio → Open Cloud key).
 
 ## studio_run_luau
 Runs in the editor DataModel, not in a game: there are no players and `RunService:IsRunning()` is false. It is for setup and measurement:
@@ -130,3 +145,27 @@ Sounds and effects attached to a clip arrive as KeyframeMarkers named after them
 - Delete, rename or rewrite what the user did not ask you to touch.
 - Leave test objects or debug prints in the place.
 - Put secrets or API keys in scripts.
+
+## Account actions
+
+Some tools act on the user's real Roblox account, outside the open place: `account_cloud`,
+`account_publish_place`, `account_upload_asset`, `account_datastore`, `account_asset_info`. They use
+the user's own Open Cloud key (Creatorz → Roblox Studio → Open Cloud key) and run directly: the
+key's scopes are the permission boundary.
+
+Rules:
+1. `account_status` first — is the key valid, whose account is it, which experiences exist?
+2. Ids are read, never invented: list experiences/places with `account_cloud` GET before using an id.
+3. `dry_run: true` shows the exact method, path and body; use it for anything destructive and say
+   plainly what the call will change.
+4. Read the old value before a data store write, and report it.
+5. One action per call, then report the status code and what actually changed.
+6. Scopes: the key only does what its Creator Hub scopes allow. A 401/403 names the missing scope —
+   tell the user which one to add, do not invent a workaround.
+
+## MCP resources and prompts
+
+Creatorz exposes its skills as MCP resources (`creatorz://skill/<id>`) and five prompts
+(`build-game`, `design-ui`, `audit-place`, `asset-to-studio`, `account-task`). When you run inside an
+external client, read the skill resource instead of guessing the API, and use the prompt that matches
+the job. `CREATORZ_TOOLS` narrows the toolset for a focused session.

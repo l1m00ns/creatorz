@@ -15,6 +15,7 @@ import { SoundzStudio } from "./SoundzStudio";
 import { RobloxStudio } from "./RobloxStudio";
 import { EffectTimeline, VisualzPanel } from "./VisualzStudio";
 import { StudioSwitch } from "../components/StudioSwitch";
+import { ModelSwitcher } from "../components/ModelSwitcher";
 import { Button, Empty, IconButton } from "../components/ui";
 import { startGeneration } from "../agent/runner";
 import { cn } from "../lib/utils";
@@ -205,6 +206,8 @@ export function Playground() {
             </IconButton>
           )}
           <StudioSwitch value={studio} />
+          <div className="h-4 w-px bg-line-2" />
+          <ModelSwitcher doc={doc} />
           <div className="flex-1" />
           {studio !== "soundz" && studio !== "roblox" && focusButton}
           <IconButton size="sm" label={rightPanel ? "Hide AI panel" : "Show AI panel"} onClick={() => set({ rightPanel: !rightPanel })}>

@@ -658,6 +658,100 @@ pub fn manage(app: &AppHandle, data_dir: &std::path::Path) {
     thread::spawn(refresh_install);
 }
 
+// ------------------------------------------------------------------ Open Cloud account
+/// One call to the Roblox Open Cloud API with the user's own key. The app is a thin,
+/// locked-down transport: the host is fixed, the path cannot leave apis.roblox.com, and
+/// and the scope of the user's own key is the permission boundary.
+#[derive(Deserialize)]
+pub struct CloudRequest {
+    pub api_key: String,
+    pub method: String,
+    /// Path on apis.roblox.com, starting with a slash, e.g. `/cloud/v2/universes/123`.
+    pub path: String,
+    #[serde(default)]
+    pub body: Option<Value>,
+    /// Local file to send as multipart/form-data, for place publishing.
+    #[serde(default)]
+    pub file_path: Option<String>,
+    #[serde(default)]
+    pub file_field: Option<String>,
+    #[serde(default)]
+    pub file_name: Option<String>,
+    #[serde(default)]
+    pub mime: Option<String>,
+}
+
+const CLOUD_MAX_FILE: u64 = 64 * 1024 * 1024;
+const CLOUD_MAX_BODY: u64 = 8 * 1024 * 1024;
+
+#[tauri::command]
+pub async fn roblox_cloud_request(req: CloudRequest) -> Result<Value, String> {
+    tauri::async_runtime::spawn_blocking(move || cloud_request_blocking(req)).await.map_err(|e| e.to_string())?
+}
+
+fn cloud_request_blocking(req: CloudRequest) -> Result<Value, String> {
+    let method = req.method.trim().to_uppercase();
+    if !matches!(method.as_str(), "GET" | "POST" | "PATCH" | "PUT" | "DELETE") {
+        return Err(format!("Unsupported method {method}. Use GET, POST, PATCH, PUT or DELETE."));
+    }
+    let path = req.path.trim();
+    if !path.starts_with('/') || path.len() > 512 || path.contains("..") || path.split('/').any(|s| s.contains([' ', '\n', '\r', '@', '\\'])) {
+        return Err("Invalid Open Cloud path: it must start with / and stay on apis.roblox.com.".into());
+    }
+    if req.api_key.trim().is_empty() {
+        return Err("No Open Cloud key. The user adds one in Roblox Studio → Open Cloud API key.".into());
+    }
+    let url = format!("https://apis.roblox.com{path}");
+    let agent = ureq::AgentBuilder::new().redirects(0).build();
+    let mut request = match method.as_str() {
+        "GET" => agent.get(&url),
+        "DELETE" => agent.delete(&url),
+        "PATCH" => agent.request("PATCH", &url),
+        "PUT" => agent.request("PUT", &url),
+        _ => agent.post(&url),
+    };
+    request = request.set("x-api-key", req.api_key.trim()).timeout(Duration::from_secs(120));
+
+    let response = if let Some(file_path) = req.file_path.as_deref().map(str::trim).filter(|p| !p.is_empty()) {
+        let meta = std::fs::metadata(file_path).map_err(|e| format!("Cannot read {file_path}: {e}"))?;
+        if meta.len() > CLOUD_MAX_FILE {
+            return Err(format!("The file is {} MB; the limit is 64 MB.", meta.len() / (1024 * 1024)));
+        }
+        let data = std::fs::read(file_path).map_err(|e| format!("Cannot read {file_path}: {e}"))?;
+        let boundary = format!("----creatorz{}", uuid::Uuid::new_v4().simple());
+        let field = req.file_field.as_deref().unwrap_or("file");
+        let name = req.file_name.clone().unwrap_or_else(|| std::path::Path::new(file_path).file_name().and_then(|n| n.to_str()).unwrap_or("file.bin").to_string());
+        let mime = req.mime.as_deref().unwrap_or("application/octet-stream");
+        let mut body: Vec<u8> = Vec::with_capacity(data.len() + 512);
+        body.extend_from_slice(format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{field}\"; filename=\"{}\"\r\nContent-Type: {mime}\r\n\r\n", name.replace(['"', '\r', '\n'], "_")).as_bytes());
+        body.extend_from_slice(&data);
+        body.extend_from_slice(format!("\r\n--{boundary}--\r\n").as_bytes());
+        request
+            .set("Content-Type", &format!("multipart/form-data; boundary={boundary}"))
+            .timeout(Duration::from_secs(300))
+            .send_bytes(&body)
+    } else if let Some(body) = req.body.clone() {
+        request.set("Content-Type", "application/json").send_string(&body.to_string())
+    } else {
+        request.call()
+    };
+
+    let (status, text) = match response {
+        Ok(r) => {
+            let status = r.status();
+            let text = r.into_string().unwrap_or_default();
+            (status, text)
+        }
+        Err(ureq::Error::Status(code, r)) => (code, r.into_string().unwrap_or_default()),
+        Err(e) => return Err(format!("Roblox did not answer: {e}")),
+    };
+    if text.len() as u64 > CLOUD_MAX_BODY {
+        return Err("The response is over 8 MB. Narrow the request (a smaller page size).".into());
+    }
+    let body = serde_json::from_str::<Value>(&text).unwrap_or_else(|_| Value::String(text.chars().take(20_000).collect()));
+    Ok(json!({ "status": status, "ok": (200..300).contains(&status), "body": body }))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

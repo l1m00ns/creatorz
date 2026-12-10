@@ -567,7 +567,37 @@ end
 -- and attaches the Animation to the rig's Animator. Nothing is re-keyed by hand.
 function Rpc.import_animation(p)
 	return recorded("Import animation", function()
-		local rig = Values.resolve(p.target)
+		-- Without an explicit target, use the selected rig, then the first rig in Workspace that has an
+		-- Animator. One less thing to get wrong when the user asks for their animation in the game.
+		local target = p.target
+		if target == nil or target == "" then
+			local function wanted(inst)
+				local model = inst:IsA("Model") and inst or inst:FindFirstAncestorOfClass("Model")
+				if model and model:FindFirstChildWhichIsA("Animator", true) then
+					return model
+				end
+				return nil
+			end
+			for _, inst in ipairs(game:GetService("Selection"):Get()) do
+				local model = wanted(inst)
+				if model then
+					target = Values.pathOf(model)
+					break
+				end
+			end
+			if target == nil then
+				for _, inst in ipairs(workspace:GetDescendants()) do
+					if inst:IsA("Model") and inst:FindFirstChildWhichIsA("Animator", true) then
+						target = Values.pathOf(inst)
+						break
+					end
+				end
+			end
+			if target == nil then
+				error("No rig with an Animator in Workspace. Select the rig, or pass target: \"Workspace.MyRig\".")
+			end
+		end
+		local rig = Values.resolve(target)
 		local model = rig:IsA("Model") and rig or rig:FindFirstAncestorOfClass("Model")
 		if not model then
 			error("Import into a Model rig, such as Workspace.Dragon, not " .. Values.pathOf(rig) .. ".")

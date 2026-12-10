@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { Check, Search } from "lucide-react";
 import { LANGUAGES, flagUrl, languageFor } from "../i18n/languages";
+import { useT } from "../i18n";
 import { cn } from "../lib/utils";
 
 /** A small flag image over the emoji fallback, so Windows still shows a real flag online. */
@@ -26,6 +27,7 @@ export function Flag({ code, className }: { code: string; className?: string }) 
 
 /** Searchable language list with flags; used by onboarding and Settings. */
 export function LanguagePicker({ value, onChange, compact = false }: { value: string; onChange: (code: string) => void; compact?: boolean }) {
+  const t = useT();
   const [q, setQ] = useState("");
   const list = useMemo(() => {
     const query = q.trim().toLowerCase();
@@ -39,7 +41,7 @@ export function LanguagePicker({ value, onChange, compact = false }: { value: st
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder={`${current.native} · search ${LANGUAGES.length} languages`}
+          placeholder={`${current.native} · ${t("settings.languageSearch", { count: LANGUAGES.length })}`}
           className="h-9 w-full rounded-lg bg-white/[0.04] pl-8 pr-3 text-[12.5px] text-fg outline-none shadow-[inset_0_0_0_1px_rgba(255,255,255,0.07)] placeholder:text-fg-4 focus:shadow-[inset_0_0_0_1px_rgba(255,255,255,0.16)]"
         />
       </div>
@@ -61,7 +63,7 @@ export function LanguagePicker({ value, onChange, compact = false }: { value: st
             </button>
           ))}
         </div>
-        {!list.length && <div className="px-2 py-3 text-[11.5px] text-fg-4">No language matches “{q}”.</div>}
+        {!list.length && <div className="px-2 py-3 text-[11.5px] text-fg-4">{t("settings.noLanguageMatch", { q })}</div>}
       </div>
     </div>
   );

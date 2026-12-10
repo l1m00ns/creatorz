@@ -4,7 +4,7 @@ import { VoxelGrid, packKey, unpackKey } from "../core/grid";
 import { createPart, deserializeProject, findPart, serializeProject, uid, voxelCount } from "../core/project";
 import { emptyContext, remember } from "../core/context";
 
-export type ProviderId = "claude" | "codex" | "api";
+export type ProviderId = "claude" | "codex" | "opencode" | "api";
 
 export type ActivityItem =
   | { id: string; at: number; kind: "user"; text: string }
@@ -420,6 +420,27 @@ export class ProjectDoc {
       this.conversationDirty = true;
     }
     this.touch(false);
+  }
+
+  /**
+   * Rewind the conversation to a message: drops that message and everything after it from
+   * the thread AND from the saved agent context, WITHOUT reverting voxels, undo history or
+   * anything already sent to Studio. The model built so far is untouched — only the chat
+   * is rewound. Returns how many messages were removed.
+   */
+  rewindTo(activityId: string): number {
+    const i = this.activity.findIndex((a) => a.id === activityId);
+    if (i < 0) return 0;
+    const removed = this.activity.slice(i);
+    const cutoff = removed[0]?.at ?? 0;
+    this.cancelQuestions();
+    this.activity = this.activity.slice(0, i);
+    const ctx = this.context;
+    ctx.entries = ctx.entries.filter((e) => e.at < cutoff);
+    ctx.updatedAt = Date.now();
+    this.conversationDirty = true;
+    this.touch(false);
+    return removed.length;
   }
 
   /** Start a fresh chat thread on this asset (the previous one stays in the history). */

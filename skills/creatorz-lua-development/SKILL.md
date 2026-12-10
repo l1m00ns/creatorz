@@ -179,3 +179,28 @@ the full order; the engineering rules below are what keeps that build shippable.
 
 Report what you changed, the module names, the remotes, and what you tested. If something is untested,
 say exactly which path is untested.
+
+## Code quality bar
+
+The difference between a prototype and a shipped system is in these, every file:
+
+1. **One job per module.** `PlayerData`, `Inventory`, `ShopConfig`, `PurchaseService`, `ShopController`.
+   A 400-line script that does data, UI and remotes is three modules that were never separated.
+2. **The server owns the truth.** Every remote validates type, range, ownership and rate; the client
+   sends intent ("buy", "equip"), never state ("set coins to 9999"), and never a price.
+3. **Typed Luau.** `--!strict` on new modules, `type PlayerData = { coins: number, ... }`, exported
+   types for shared shapes. Types are documentation that the analyzer checks.
+4. **No magic numbers.** A `Config` module for prices, cooldowns, drop rates, damage. Names in
+   `UPPER_SNAKE`, one source of truth.
+5. **Errors are handled where they can happen.** `pcall` around DataStore and HTTP, a timeout on every
+   `WaitForChild`, a fallback when a config row is missing, a log that names the player and the key.
+6. **Clean teardown.** Connections disconnected, threads cancelled, tracks stopped, instances
+   destroyed on death, respawn, unequip and leave. Leaks show up as lag an hour later.
+7. **No dead code, no debug prints, no commented-out blocks** in what you hand back. `warn` only for
+   something an operator must see.
+8. **Naming that says what it is.** `PurchaseService.grantItem`, `Inventory.changed`, `MAX_SLOTS`.
+   Services and modules PascalCase, functions camelCase, constants UPPER_SNAKE, remotes verbs.
+9. **Deterministic tests.** `studio_playtest` with `server_code` that seeds, acts, asserts and prints.
+   "It should work" is not a test.
+10. **Small functions, early returns.** Under ~40 lines where possible, guard clauses at the top, one
+    level of nesting per branch.

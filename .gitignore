@@ -15,6 +15,3 @@ media/out/
 *.mp4
 media/.claude/skills/
 
-# installer build output
-installer/src-tauri/target/
-installer/src-tauri/gen/

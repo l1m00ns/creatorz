@@ -45,6 +45,9 @@ fn candidates(name: &str) -> Vec<PathBuf> {
         v.push(local.join("Microsoft").join("WinGet").join("Links").join(format!("{name}.exe")));
         v.push(local.join("Volta").join("bin").join(format!("{name}.exe")));
         v.push(h.join(".bun").join("bin").join(format!("{name}.exe")));
+        v.push(h.join(".opencode").join("bin").join(format!("{name}.exe")));
+        v.push(local.join("Programs").join("OpenCode").join(format!("{name}.exe")));
+        v.push(local.join("Programs").join("opencode").join(format!("{name}.exe")));
         v.push(h.join("scoop").join("shims").join(format!("{name}.exe")));
         v.push(h.join("scoop").join("shims").join(format!("{name}.cmd")));
         v.push(h.join(".claude").join("local").join(format!("{name}.exe")));
@@ -265,6 +268,20 @@ fn claude_auth() -> (bool, String) {
     (false, "Not signed in — run `claude` once and use /login".into())
 }
 
+/// OpenCode keeps provider credentials in its own store, but its bundled Zen
+/// models need no login at all, so an installed CLI is usable immediately.
+fn opencode_auth() -> (bool, String) {
+    let h = home();
+    let auth = [
+        h.join(".local").join("share").join("opencode").join("auth.json"),
+        h.join(".config").join("opencode").join("auth.json"),
+    ];
+    if auth.iter().any(|p| p.is_file()) {
+        return (true, "Signed in (OpenCode providers)".into());
+    }
+    (true, "Free Zen models · connect providers with `opencode auth login`".into())
+}
+
 fn codex_auth() -> (bool, String) {
     if std::env::var("OPENAI_API_KEY").map(|v| !v.is_empty()).unwrap_or(false) {
         return (true, "OPENAI_API_KEY".into());
@@ -283,7 +300,11 @@ fn status(id: &str, name: &str) -> ProviderStatus {
         .and_then(|p| run_capture(p, &["--version"], Duration::from_secs(12)).ok())
         .map(|v| v.lines().next().unwrap_or("").trim().to_string())
         .filter(|v| !v.is_empty());
-    let (authenticated, auth_hint) = if id == "claude" { claude_auth() } else { codex_auth() };
+    let (authenticated, auth_hint) = match id {
+        "claude" => claude_auth(),
+        "codex" => codex_auth(),
+        _ => opencode_auth(),
+    };
     ProviderStatus {
         id: id.into(),
         name: name.into(),
@@ -300,14 +321,15 @@ pub async fn detect_providers() -> Result<Vec<ProviderStatus>, String> {
     tauri::async_runtime::spawn_blocking(|| {
         let a = std::thread::spawn(|| status("claude", "Claude Code"));
         let b = std::thread::spawn(|| status("codex", "Codex"));
-        vec![a.join().ok(), b.join().ok()].into_iter().flatten().collect()
+        let c = std::thread::spawn(|| status("opencode", "OpenCode"));
+        vec![a.join().ok(), b.join().ok(), c.join().ok()].into_iter().flatten().collect()
     })
     .await
     .map_err(|e| e.to_string())
 }
 
 fn resolve(provider: &str, executable: Option<String>) -> Result<PathBuf, String> {
-    if !matches!(provider, "claude" | "codex") {
+    if !matches!(provider, "claude" | "codex" | "opencode") {
         return Err(format!("Unknown CLI provider {provider}"));
     }
     match executable.filter(|s| !s.trim().is_empty()) {
@@ -439,6 +461,8 @@ pub struct LocalModel {
 pub struct LocalModels {
     claude: Vec<LocalModel>,
     codex: Vec<LocalModel>,
+    /// Model ids listed by `opencode models` (provider/model).
+    opencode: Vec<LocalModel>,
     /// "live" (`codex debug models`), "cache" (`models_cache.json`) or "none"
     codex_source: String,
     /// Unix ms of the Codex catalog refresh (live) or of the cache file
@@ -564,13 +588,39 @@ fn claude_models() -> (Vec<LocalModel>, Option<String>) {
     (out, configured)
 }
 
+/// Every model the installed OpenCode instance can run, in its own order.
+fn opencode_models(executable: Option<String>) -> Vec<LocalModel> {
+    let Ok(exe) = resolve("opencode", executable) else { return vec![] };
+    let Ok(out) = run_capture_limit(&exe, &["models"], Duration::from_secs(25), 2 * 1024 * 1024) else { return vec![] };
+    let mut seen = std::collections::HashSet::new();
+    let mut list = Vec::new();
+    for line in out.lines() {
+        let id = line.trim();
+        if id.is_empty() || id.contains(' ') || !id.contains('/') || !seen.insert(id.to_string()) {
+            continue;
+        }
+        let provider = id.split('/').next().unwrap_or("OpenCode").to_string();
+        list.push(LocalModel {
+            id: id.to_string(),
+            label: id.to_string(),
+            description: String::new(),
+            efforts: vec![],
+            default_effort: None,
+            context_window: None,
+            group: Some(format!("OpenCode · {provider}")),
+        });
+    }
+    list
+}
+
 /// Models of the local CLIs. With `refresh`, Codex's catalog is fetched again through the CLI.
 #[tauri::command]
 pub async fn local_models(refresh: Option<bool>, codex_executable: Option<String>) -> Result<LocalModels, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let (codex, codex_source, codex_fetched_at) = codex_models(refresh.unwrap_or(true), codex_executable);
         let (claude, claude_configured) = claude_models();
-        LocalModels { claude, codex, codex_source, codex_fetched_at, claude_configured }
+        let opencode = opencode_models(None);
+        LocalModels { claude, codex, opencode, codex_source, codex_fetched_at, claude_configured }
     })
     .await
     .map_err(|e| e.to_string())

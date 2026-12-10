@@ -2,13 +2,14 @@ import { useMemo, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { toast } from "sonner";
-import { BookOpen, Check, Copy, FileText, Plug, Puzzle, Search, Terminal, Cpu, Wrench } from "lucide-react";
+import { BookOpen, Check, Copy, FileText, LibraryBig, Plug, Puzzle, Search, Terminal, Cpu, Wrench } from "lucide-react";
 import { SKILLS } from "../skills";
 import { TOOLS, type ToolCategory } from "../engine/tools";
 import { useApp } from "../store/app";
 import { ipc, isTauri } from "../lib/ipc";
 import { Badge, Button, Card, Input, Segmented, Switch } from "../components/ui";
 import { cn, copyText } from "../lib/utils";
+import { LibraryTab } from "./LibraryTab";
 
 const CAT_LABEL: Record<ToolCategory, string> = {
   inspect: "Inspect",
@@ -26,6 +27,7 @@ const CAT_LABEL: Record<ToolCategory, string> = {
   export: "Export",
   research: "Web research",
   system: "System",
+  library: "My Stuff · Picturz · ForgeGUI",
 };
 
 function SkillsTab() {
@@ -226,7 +228,7 @@ function ConnectTab() {
 }
 
 export function SkillsPage() {
-  const [tab, setTab] = useState<"skills" | "tools" | "connect">("skills");
+  const [tab, setTab] = useState<"skills" | "tools" | "library" | "connect">("skills");
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="mx-auto flex h-full min-h-0 w-full max-w-[1320px] flex-col gap-6 px-10 pb-8 pt-10">
@@ -243,11 +245,12 @@ export function SkillsPage() {
             options={[
               { value: "skills", label: "Skills", icon: <Puzzle className="size-3.5" /> },
               { value: "tools", label: "MCP tools", icon: <Wrench className="size-3.5" /> },
+              { value: "library", label: "Library", icon: <LibraryBig className="size-3.5" /> },
               { value: "connect", label: "Connect", icon: <Plug className="size-3.5" /> },
             ]}
           />
         </div>
-        {tab === "skills" ? <SkillsTab /> : tab === "tools" ? <ToolsTab /> : <ConnectTab />}
+        {tab === "skills" ? <SkillsTab /> : tab === "tools" ? <ToolsTab /> : tab === "library" ? <LibraryTab /> : <ConnectTab />}
       </div>
     </div>
   );

@@ -67,3 +67,18 @@ Never finish without looking at your work. You can SEE it with `render_views`.
 
 ## Effects
 `render_effect` on each one: a strong first frame, a shape that changes, nothing flat white, a clean finish. See creatorz-visualz.
+
+## Interface review (design and build)
+
+A screen is not done until all of these are true:
+- [ ] The hierarchy reads in one second: one focal point, everything else quieter.
+- [ ] Spacing comes from the scale (4/8/12/16/24/32), padding is consistent inside every card.
+- [ ] One accent colour, one currency colour; no colour without a job.
+- [ ] Two type sizes (three at most), two weights; the smallest text still reads on a phone.
+- [ ] Icons are one Lucide family at one stroke weight; no emoji, no random images.
+- [ ] Every interactive component has default, hover, pressed and disabled states.
+- [ ] Touch targets are at least 44 px; nothing important sits under the top bar or the thumbs.
+- [ ] The 1280×720 design is wrapped in a UIScale/CreatorzUI Screen and checked at phone width.
+- [ ] `studio_screenshot` of the built screen compared with the Designz artboard or the reference:
+      alignment, padding, contrast and hierarchy fixed in that order.
+- [ ] The UI asks the server; money, items and rewards are decided server-side.

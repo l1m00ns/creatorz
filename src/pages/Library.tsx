@@ -14,6 +14,7 @@ export function Library() {
   const duplicateProject = useApp((s) => s.duplicateProject);
   const importProjectJson = useApp((s) => s.importProjectJson);
   const newProject = useApp((s) => s.newProject);
+  const newModel = useApp((s) => s.newModel);
   const paths = useApp((s) => s.paths);
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<"recent" | "name" | "size">("recent");
@@ -51,6 +52,16 @@ export function Library() {
       toast.error("Import failed", { description: String(e) });
     }
   };
+
+  // Models of one multi-model project: the first one owns the collection id.
+  const collections = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of library) {
+      const id = p.collectionId ?? p.id;
+      counts.set(id, (counts.get(id) ?? 0) + 1);
+    }
+    return counts;
+  }, [library]);
 
   const target = library.find((p) => p.id === confirm);
 
@@ -111,7 +122,15 @@ export function Library() {
                 </button>
                 <div className="flex items-start gap-2 px-3.5 py-3">
                   <div className="min-w-0 flex-1">
-                    <div className="truncate text-[13px] font-semibold text-fg">{p.name}</div>
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-[13px] font-semibold text-fg">{p.name}</span>
+                      {(collections.get(p.id) ?? 0) > 1 && (
+                        <span className="shrink-0 rounded bg-accent/12 px-1.5 py-px text-[9.5px] font-medium text-accent">{collections.get(p.id)} models</span>
+                      )}
+                      {p.collectionId && (
+                        <span className="shrink-0 rounded bg-white/[0.05] px-1.5 py-px text-[9.5px] text-fg-4">model</span>
+                      )}
+                    </div>
                     <div className="mt-0.5 flex items-center gap-2.5 text-[11px] text-fg-4">
                       <span>{timeAgo(p.updatedAt)}</span>
                       <span className="flex items-center gap-1">
@@ -152,6 +171,11 @@ export function Library() {
                       <MenuItem icon={<Copy className="size-3.5" />} onSelect={() => void duplicateProject(p.id).then(() => toast.success("Duplicated"))}>
                         Duplicate
                       </MenuItem>
+                      {!p.collectionId && (
+                        <MenuItem icon={<Layers className="size-3.5" />} onSelect={() => void openProject(p.id).then((d) => d && newModel(d))}>
+                          New model in this project
+                        </MenuItem>
+                      )}
                       <MenuSeparator />
                       <MenuItem icon={<Trash2 className="size-3.5" />} danger onSelect={() => setConfirm(p.id)}>
                         Delete

@@ -98,16 +98,16 @@ function AIStep({ onClose }: { onClose: () => void }) {
   const setView = useApp((s) => s.setView);
   return (
     <div>
-      <StepTitle title="Which AI does the work?">Claude Code and Codex are detected on this computer and need no key. Cloud providers work with an API key, and some are free.</StepTitle>
-      <div className="grid grid-cols-2 gap-2.5">
-        {(["claude", "codex"] as const).map((id) => {
+      <StepTitle title="Which AI does the work?">Claude Code, Codex and OpenCode are detected on this computer and need no key. Freebuff works free with a freebuff.com account — sign in from Providers, no API key. Other cloud providers work with a key, and some are free.</StepTitle>
+      <div className="grid grid-cols-3 gap-2.5">
+        {(["claude", "codex", "opencode"] as const).map((id) => {
           const st = providers.find((p) => p.id === id);
           const tone = detecting ? "busy" : !st?.installed ? "idle" : st.authenticated ? "ok" : "warn";
           return (
             <div key={id} className="flex items-center gap-3 rounded-lg border border-line p-3">
               <AgentLogo agent={{ kind: id }} size={32} />
               <div className="min-w-0 flex-1">
-                <div className="text-[13px] font-medium text-fg">{id === "claude" ? "Claude Code" : "Codex"}</div>
+                <div className="text-[13px] font-medium text-fg">{id === "claude" ? "Claude Code" : id === "codex" ? "Codex" : "OpenCode"}</div>
                 <div className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-fg-3">
                   <StatusDot tone={tone} />
                   {detecting ? "Detecting" : !st?.installed ? "Not installed" : st.authenticated ? "Ready" : "Sign-in needed"}

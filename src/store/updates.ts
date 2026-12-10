@@ -19,18 +19,22 @@ export function isNewer(tag: string, current = CURRENT_VERSION): boolean {
 }
 
 /**
- * Pick the installer for updates. Updates always use the MSI (never the custom setup):
- * Tauri names it Creatorz_<version>_x64_en-US.msi. Fall back to another Creatorz MSI, but never
- * to an .exe or a zip.
+ * Pick the installer for updates. Releases ship the standard Tauri MSI and NSIS setup:
+ * Creatorz_<version>_x64_en-US.msi / Creatorz_<version>_x64-setup.exe. Prefer the MSI for the
+ * exact tag, then any Creatorz MSI, then the NSIS setup. Never a zip or an unrelated binary.
  */
 export function updateAsset(release: GitHubRelease): GitHubReleaseAsset | null {
   const version = release.tag.replace(/^v/i, "");
   const assets = release.assets ?? [];
-  const wanted = `creatorz_${version}_x64_en-us.msi`.toLowerCase();
+  const wantedMsi = `creatorz_${version}_x64_en-us.msi`;
+  const wantedExe = `creatorz_${version}_x64-setup.exe`.toLowerCase();
   return (
-    assets.find((a) => a.name.toLowerCase() === wanted) ??
+    assets.find((a) => a.name.toLowerCase() === wantedMsi) ??
     assets.find((a) => /^creatorz_.*_x64_en-us\.msi$/i.test(a.name)) ??
+    assets.find((a) => a.name.toLowerCase() === wantedExe) ??
+    assets.find((a) => /^creatorz_.*_x64-setup\.exe$/i.test(a.name)) ??
     assets.find((a) => /\.msi$/i.test(a.name) && !/custom|bundle/i.test(a.name)) ??
+    assets.find((a) => /setup\.exe$/i.test(a.name) && !/custom|bundle/i.test(a.name)) ??
     null
   );
 }
@@ -41,9 +45,17 @@ interface UpdatesState {
   error: string | null;
   checkedAt: number | null;
   dismissed: string | null;
+  /** Download + install progress: 0..1 fraction, or null while idle. */
+  progress: number | null;
+  installing: boolean;
+  installError: string | null;
   check: (force?: boolean) => Promise<GitHubRelease | null>;
   dismiss: () => void;
+  /** Download the release asset into the updates folder, then launch it (app quits). */
+  install: () => Promise<void>;
 }
+
+let unlistenProgress: (() => void) | null = null;
 
 export const useUpdates = create<UpdatesState>((set, get) => ({
   checking: false,
@@ -51,6 +63,9 @@ export const useUpdates = create<UpdatesState>((set, get) => ({
   error: null,
   checkedAt: null,
   dismissed: null,
+  progress: null,
+  installing: false,
+  installError: null,
   check: async (force = false) => {
     const { updates } = useApp.getState().settings;
     if (!isTauri || !updates.repo.trim()) return null;
@@ -73,4 +88,28 @@ export const useUpdates = create<UpdatesState>((set, get) => ({
     }
   },
   dismiss: () => set({ dismissed: get().release?.tag ?? null }),
+  install: async () => {
+    const release = get().release;
+    const asset = release ? updateAsset(release) : null;
+    if (!release || !asset) {
+      set({ installError: "This release has no Creatorz installer asset (.msi or -setup.exe)." });
+      return;
+    }
+    if (get().installing) return;
+    set({ installing: true, installError: null, progress: 0 });
+    try {
+      if (!unlistenProgress) {
+        unlistenProgress = await ipc.onUpdateProgress((p) => {
+          if (p.total > 0) set({ progress: Math.min(1, p.downloaded / p.total) });
+        });
+      }
+      const path = await ipc.githubDownloadAsset(asset.browser_download_url, asset.name);
+      set({ progress: 1 });
+      await ipc.githubInstallDownloaded(path);
+      // The app quits inside the command; reaching here means it is still running.
+      set({ installing: false, progress: null });
+    } catch (e) {
+      set({ installing: false, progress: null, installError: String(e) });
+    }
+  },
 }));

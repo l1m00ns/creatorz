@@ -234,16 +234,29 @@ export function GitHubTab() {
         </Section>
       )}
 
-      <Section icon={<RefreshCw className="size-4" />} title="Updates" description={`This build is ${CURRENT_VERSION}. The updater reads the latest GitHub release and picks its MSI installer — never the custom setup.`}>
+      <Section icon={<RefreshCw className="size-4" />} title="Updates" description={`This build is ${CURRENT_VERSION}. The updater reads the latest GitHub release from l1m00ns/creatorz and installs its MSI (or NSIS setup, if no MSI is published).`} >
         <Row label="Release repository" hint="owner/repository — public or private releases" stack>
-          <Input value={settings.updates.repo} onChange={(e) => update({ updates: { ...settings.updates, repo: e.target.value.trim() } })} placeholder="l1m00ns/creatorz-update" className="font-mono text-[12px]" />
+          <Input value={settings.updates.repo} onChange={(e) => update({ updates: { ...settings.updates, repo: e.target.value.trim() } })} placeholder="l1m00ns/creatorz" className="font-mono text-[12px]" />
         </Row>
         <Row label="Check on start" hint="One request per launch, at most once every six hours.">
           <Switch checked={settings.updates.checkOnStart} onChange={(v) => update({ updates: { ...settings.updates, checkOnStart: v } })} />
         </Row>
         <Row label="Latest release" hint={updates.error ?? (updates.release ? `${updates.release.tag} is available` : "No newer release found")}>
           <div className="flex items-center gap-2">
-            {updates.release && <Button size="sm" variant="secondary" icon={<ArrowUpRight className="size-3.5" />} onClick={() => void ipc.openUrl(updateAsset(updates.release!)?.browser_download_url ?? updates.release!.url)}>Download MSI</Button>}
+            {updates.release && updateAsset(updates.release) && (
+              <Button
+                size="sm"
+                variant="secondary"
+                icon={<ArrowUpRight className="size-3.5" />}
+                loading={updates.installing}
+                onClick={() => void updates.install()}
+              >
+                {updates.progress !== null ? `Installing… ${Math.round(updates.progress * 100)}%` : `Install ${updates.release.tag} (${(updateAsset(updates.release)!.size / 1048576).toFixed(1)} MB)`}
+              </Button>
+            )}
+            {updates.release && !updateAsset(updates.release) && (
+              <Button size="sm" variant="secondary" icon={<ArrowUpRight className="size-3.5" />} onClick={() => void ipc.openUrl(updates.release!.url)}>Open release</Button>
+            )}
             <Button
               size="sm"
               variant="ghost"

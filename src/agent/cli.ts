@@ -5,7 +5,7 @@ import type { ProjectDoc } from "../store/doc";
 export interface CliRunState {
   runId: string;
   docId: string;
-  provider: "claude" | "codex";
+  provider: "claude" | "codex" | "opencode";
   stderr: string[];
   finished: boolean;
   resultSeen: boolean;
@@ -98,6 +98,71 @@ export function handleClaudeEvent(doc: ProjectDoc, st: CliRunState, ev: any) {
         turns: ev.num_turns,
       });
       if (!ok) st.lastError = ev.subtype;
+      break;
+    }
+  }
+}
+
+/** `opencode run --format json` emits one JSON object per line. */
+export function handleOpencodeEvent(doc: ProjectDoc, st: CliRunState, ev: any) {
+  if (!ev || typeof ev !== "object") return;
+  if (typeof ev.sessionID === "string") doc.sessions.opencode = ev.sessionID;
+  const part = ev.part ?? {};
+  switch (ev.type) {
+    case "text": {
+      if (typeof part.text === "string" && part.text.trim()) {
+        st.resultSeen = true;
+        doc.log({ kind: "assistant", text: part.text.trim() });
+      }
+      break;
+    }
+    case "reasoning": {
+      const text = typeof part.text === "string" ? part.text : "";
+      if (text.trim() && st.thoughts !== false) doc.log({ kind: "thought", text: text.trim() });
+      break;
+    }
+    case "tool_use": {
+      st.resultSeen = true;
+      const key = String(part.id ?? part.partID ?? "");
+      const name = String(part.tool ?? "tool");
+      const state = part.state ?? {};
+      const failed = state.status === "error";
+      const done = failed || state.status === "completed";
+      const title = typeof state.title === "string" && state.title ? state.title : name;
+      const summary = shortJson(state.input, 140);
+      const existing = st.items.get(key);
+      if (!existing) {
+        const item = doc.log({
+          kind: "tool",
+          tool: name,
+          title,
+          summary,
+          args: state.input,
+          status: done ? (failed ? "error" : "ok") : "running",
+          result: done ? String(failed ? state.error ?? "" : state.output ?? "").slice(0, 600) : undefined,
+          source: "agent",
+        });
+        st.items.set(key, item.id);
+      } else if (done) {
+        doc.updateActivity(existing, {
+          status: failed ? "error" : "ok",
+          result: String(failed ? state.error ?? "" : state.output ?? "").slice(0, 600),
+        } as any);
+      }
+      break;
+    }
+    case "step_finish": {
+      st.resultSeen = true;
+      const tokens = part.tokens ?? {};
+      doc.gen.tokensIn = (doc.gen.tokensIn ?? 0) + Number(tokens.input ?? 0);
+      doc.gen.tokensOut = (doc.gen.tokensOut ?? 0) + Number(tokens.output ?? 0);
+      if (typeof part.cost === "number" && part.cost > 0) doc.gen.costUsd = (doc.gen.costUsd ?? 0) + part.cost;
+      break;
+    }
+    case "error": {
+      const message = typeof ev.error === "string" ? ev.error : ev.message ?? "OpenCode error";
+      st.lastError = String(message);
+      doc.log({ kind: "system", level: "error", text: `OpenCode: ${String(message)}` });
       break;
     }
   }

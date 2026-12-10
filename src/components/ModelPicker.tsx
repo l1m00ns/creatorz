@@ -31,7 +31,7 @@ const FALLBACK_EFFORTS = ["low", "medium", "high"];
 /** Every model a local agent can run: the CLI's own catalog merged with the live provider catalog. */
 export function useLocalModels(agent: LocalAgent): LocalModel[] {
   const local = useApp((s) => s.localModels);
-  const catalog = useCatalog((s) => s.byId.get(agent === "claude" ? "anthropic" : "openai")?.models);
+  const catalog = useCatalog((s) => s.byId.get(agent === "claude" ? "anthropic" : agent === "codex" ? "openai" : "opencode")?.models);
   return useMemo(() => localModelList(agent, local, catalog ?? []), [agent, local, catalog]);
 }
 
@@ -46,7 +46,13 @@ function SourceLine({ agent }: { agent: LocalAgent }) {
   const busy = loading || catalogBusy;
   const catalogAt = refreshedAt ?? (generatedAt ? Date.parse(generatedAt) : undefined);
   const text =
-    agent === "codex"
+    agent === "opencode"
+      ? local?.opencode.length
+        ? `${local.opencode.length} models from \`opencode models\` · here and now`
+        : isTauri
+          ? "OpenCode not found · install it with `npm i -g opencode-ai`"
+          : "Desktop app needed to read OpenCode"
+      : agent === "codex"
       ? local?.codex_source === "live"
         ? `Live from Codex (codex debug models) · ${timeAgo(local.codex_fetched_at ?? Date.now())}`
         : local?.codex_source === "cache"
@@ -196,6 +202,7 @@ export function ModelPicker({ side = "bottom", align = "start", className, varia
   const cli = useApp((s) => s.providers);
   const claude = useApp((s) => s.settings.claude);
   const codex = useApp((s) => s.settings.codex);
+  const opencode = useApp((s) => s.settings.opencode);
   const catalogCount = useCatalog((s) => s.providers.length);
   const connected = useConnectedProviders();
   const conns = useApp((s) => s.settings.connections);
@@ -239,6 +246,22 @@ export function ModelPicker({ side = "bottom", align = "start", className, varia
   }, [favorites, connected, conns]);
 
   const current = keyOf(agent);
+  const freebuff = connected.find((p) => p.id === "freebuff");
+  const freebuffModels = freebuff ? modelsOf(freebuff, conns.freebuff?.models, conns.freebuff?.customModels) : [];
+  const pickFreebuff = () => {
+    if (!freebuff) {
+      setOpen(false);
+      setView("providers");
+      toast("Sign in to Freebuff", { description: "Use the free models of your freebuff.com account, no API key." });
+      return;
+    }
+    const model = freebuffModels.find((m) => favorites.includes(`freebuff::${m.id}`)) ?? freebuffModels[0];
+    if (!model) {
+      toast.error("Freebuff has no model yet", { description: "Open Providers and load its models." });
+      return;
+    }
+    pick({ kind: "api", provider: "freebuff", model: model.id });
+  };
 
   const ModelRow = ({ p, m }: { p: CatalogProvider; m: CatalogModel }) => {
     const k = `${p.id}::${m.id}`;
@@ -285,7 +308,7 @@ export function ModelPicker({ side = "bottom", align = "start", className, varia
           <span className="min-w-0 truncate text-[12px] font-medium text-fg">{label.title}</span>
           <span className="hidden min-w-0 truncate text-[11.5px] text-fg-4 sm:inline">
             {label.subtitle}
-            {agent.kind !== "api" && settingsEffort(agent.kind === "claude" ? claude.effort : codex.effort)}
+            {agent.kind !== "api" && settingsEffort(agent.kind === "claude" ? claude.effort : agent.kind === "codex" ? codex.effort : opencode.effort)}
           </span>
           <StatusDot tone={ready ? "ok" : "warn"} />
           <ChevronDown className="size-3.5 shrink-0 text-fg-4 transition-transform group-data-[state=open]:rotate-180" />
@@ -299,7 +322,7 @@ export function ModelPicker({ side = "bottom", align = "start", className, varia
                 <ArrowLeft className="size-4" />
               </button>
               <AgentLogo agent={{ kind: editingCli }} size={26} />
-              <div className="text-[13px] font-medium text-fg">{editingCli === "claude" ? "Claude Code" : "Codex"} model</div>
+              <div className="text-[13px] font-medium text-fg">{editingCli === "claude" ? "Claude Code" : editingCli === "codex" ? "Codex" : "OpenCode"} model</div>
             </div>
             <LocalModelField agent={editingCli} maxHeight={300} />
             <div className="flex justify-end gap-2">
@@ -312,7 +335,7 @@ export function ModelPicker({ side = "bottom", align = "start", className, varia
                   setQ("");
                 }}
               >
-                Use {editingCli === "claude" ? "Claude Code" : "Codex"}
+                Use {editingCli === "claude" ? "Claude Code" : editingCli === "codex" ? "Codex" : "OpenCode"}
               </Button>
             </div>
           </div>
@@ -323,22 +346,46 @@ export function ModelPicker({ side = "bottom", align = "start", className, varia
             <Command.Input value={q} onValueChange={setQ} autoFocus placeholder="Search models and providers…" className="h-11 flex-1 bg-transparent text-[13px] text-fg outline-none placeholder:text-fg-4" />
           </div>
           <Command.List className="min-h-0 flex-1 overflow-y-auto p-1.5">
-            <Command.Group heading="Local agents">
-              {(["claude", "codex"] as const)
-                .filter((id) => !q || `${id} ${id === "claude" ? "Claude Code" : "Codex"} ${id === "claude" ? claude.model : codex.model}`.toLowerCase().includes(q.trim().toLowerCase()))
+            <Command.Group heading="Agents">
+              {(!q || "freebuff free account sign in".includes(q.trim().toLowerCase())) && (
+                <div className="mb-1">
+                  <Command.Item value="a:freebuff" onSelect={pickFreebuff} className="flex items-center gap-2.5 rounded-lg px-2.5 py-2">
+                    {freebuff ? <ProviderLogo p={freebuff} size={26} /> : <AgentLogo agent={{ kind: "api", provider: "freebuff", model: "" }} size={26} />}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2 text-[12.5px] font-medium text-fg">
+                        Freebuff
+                        <span className="rounded bg-ok/15 px-1.5 py-px text-[9px] font-semibold uppercase tracking-wide text-ok">Free</span>
+                      </div>
+                      <div className="truncate text-[11px] text-fg-4">
+                        {freebuff ? `freebuff.com account${conns.freebuff?.account ? ` · ${conns.freebuff.account}` : ""} · ${freebuffModels.length} models` : "Sign in on freebuff.com, no API key · recommended"}
+                      </div>
+                    </div>
+                    {agent.kind === "api" && agent.provider === "freebuff" && <Check className="size-3.5 shrink-0 text-accent" />}
+                    {!freebuff && <ArrowRight className="size-3.5 shrink-0 text-fg-4" />}
+                  </Command.Item>
+                </div>
+              )}
+              {(["claude", "codex", "opencode"] as const)
+                .filter((id) => {
+                  const name = id === "claude" ? "Claude Code" : id === "codex" ? "Codex" : "OpenCode";
+                  const model = id === "claude" ? claude.model : id === "codex" ? codex.model : opencode.model;
+                  return !q || `${id} ${name} ${model}`.toLowerCase().includes(q.trim().toLowerCase());
+                })
                 .map((id) => {
                   const st = cli.find((c) => c.id === id);
                   const a: AgentChoice = { kind: id };
                   const ok = providerReady(a).ok;
+                  const name = id === "claude" ? "Claude Code" : id === "codex" ? "Codex" : "OpenCode";
+                  const effort = id === "claude" ? claude.effort : id === "codex" ? codex.effort : opencode.effort;
                   return (
                     <div key={id}>
                     <Command.Item value={`a:${id}`} onSelect={() => pick(a)} className="flex items-center gap-2.5 rounded-lg px-2.5 py-2">
                       <AgentLogo agent={a} size={26} />
                       <div className="min-w-0 flex-1">
-                        <div className="text-[12.5px] font-medium text-fg">{id === "claude" ? "Claude Code" : "Codex"}</div>
+                        <div className="text-[12.5px] font-medium text-fg">{name}</div>
                         <div className="truncate text-[11px] text-fg-4">
                           {agentLabel(a).subtitle}
-                          {settingsEffort(id === "claude" ? claude.effort : codex.effort)} · {st?.installed ? (st.authenticated ? "signed in" : "login required") : "Not detected"}
+                          {settingsEffort(effort)} · {st?.installed ? (st.authenticated ? "signed in" : "login required") : "Not detected"}
                         </div>
                       </div>
                       <StatusDot tone={ok ? (st?.authenticated ? "ok" : "warn") : "idle"} />

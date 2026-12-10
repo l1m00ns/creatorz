@@ -39,6 +39,10 @@ pub fn tool_timeout(tool: &str) -> Duration {
     Duration::from_secs(match tool {
         "__list_tools" | "__status" => 10,
         "render_views" | "export_asset" | "batch" | "auto_rig" | "set_joints" | "bind_skin" | "send_to_studio" | "studio_run_luau" | "studio_create" | "studio_insert_asset" => 300,
+        // ForgeGUI generations and skill-pack imports can take a couple of minutes
+        "picturz_forgegui" | "skills_import_pack" => 600,
+        // the vault download streams progress in the app while it runs
+        "vault_status" => 4200,
         // a play test lasts as long as the agent asked
         "studio_playtest" => 420,
         // waits for the user to answer the questionnaire in the app

@@ -9,8 +9,8 @@ export interface AgentContext {
   version: 1;
   notes: string;
   entries: ContextEntry[];
-  sessions: { claude?: string; codex?: string };
-  sessionModels: { claude?: string; codex?: string };
+  sessions: { claude?: string; codex?: string; opencode?: string };
+  sessionModels: { claude?: string; codex?: string; opencode?: string };
   updatedAt: number;
   lastRun?: { status: "done" | "error" | "cancelled" | "interrupted"; label: string; at: number };
 }
@@ -31,7 +31,7 @@ export function normalizeContext(value: unknown): AgentContext {
   if (raw.version !== 1) return ctx;
   ctx.notes = typeof raw.notes === "string" ? raw.notes.slice(0, CONTEXT_LIMITS.notesChars) : "";
   ctx.updatedAt = typeof raw.updatedAt === "number" && Number.isFinite(raw.updatedAt) ? raw.updatedAt : 0;
-  for (const provider of ["claude", "codex"] as const) {
+  for (const provider of ["claude", "codex", "opencode"] as const) {
     const session = record(raw.sessions)[provider];
     const model = record(raw.sessionModels)[provider];
     if (typeof session === "string" && /^[a-zA-Z0-9_-]{1,160}$/.test(session)) ctx.sessions[provider] = session;

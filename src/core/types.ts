@@ -408,6 +408,8 @@ export interface SoundDef {
   /** Peak in dBFS after normalizing (default -1) */
   peak?: number;
   seed?: number;
+  /** Real samples imported from an audio pack (base64), played verbatim by renderSound. `path` is the pack file it came from. */
+  packAudio?: { path: string; base64: string; mime?: string };
 }
 
 // ------------------------------------------------------------------ effects (Visualz)
@@ -606,6 +608,10 @@ export interface ProjectMeta {
   tags: string[];
   createdAt: number;
   updatedAt: number;
+  /** Extra models of one project share this id: the first model's project id. */
+  collectionId?: string;
+  /** The project name shared by every model of the collection. */
+  collectionName?: string;
 }
 
 export interface ProjectSettings {
@@ -694,6 +700,8 @@ export interface ProjectSummary {
   id: string;
   name: string;
   description: string;
+  collectionId?: string;
+  collectionName?: string;
   updatedAt: number;
   createdAt: number;
   voxels: number;

@@ -142,7 +142,7 @@ export function RobloxPanel() {
           <summary className="cursor-default text-[12.5px] text-fg-2 hover:text-fg">Open Cloud key, for sounds and imported models</summary>
           <div className="mt-3 flex flex-col gap-3">
             <p className="text-[11.5px] leading-relaxed text-fg-3">
-              Roblox only accepts audio uploaded to an account, and a key is the only way to keep skin weights and textures on an imported model. Create one on Creator Hub with the Assets read and write permissions. It stays on this computer.
+              Roblox only accepts audio uploaded to an account, and a key is the only way to keep skin weights and textures on an imported model. Create one on Creator Hub with the permissions you want the agent to have. It stays on this computer, and the same key lets the agent act on your account through Open Cloud: publish a place, read or write data stores, change experiences and places, manage assets. The key's scopes are the limit: it can do exactly what you granted there.
             </p>
             <Field label="API key">
               <Input type="password" value={roblox.apiKey} onChange={(e) => setRoblox({ apiKey: e.target.value })} className="font-mono text-[12px]" autoComplete="off" />

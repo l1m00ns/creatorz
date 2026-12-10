@@ -1,5 +1,5 @@
 import { Command } from "cmdk";
-import { AudioWaveform, Bone, Box, Bug, CircleHelp, Download, Flame, Focus, Globe, House, Leaf, Library, Link2, Network, Newspaper, Palette, Plug, Plus, Puzzle, ScanSearch, Search, Settings, PanelBottom, PanelRight, CornerDownLeft, MessageSquare, SquarePen, Maximize2 } from "lucide-react";
+import { AudioWaveform, Bone, Box, Bug, CircleHelp, Download, Flame, Focus, Globe, House, Leaf, Library, Link2, Network, Newspaper, Palette, Plug, Plus, Puzzle, ScanSearch, Search, Settings, PanelBottom, PanelRight, CornerDownLeft, MessageSquare, SquarePen, Maximize2, FolderHeart, ImagePlay } from "lucide-react";
 import { useDevTools } from "./DevTools";
 import type { ReactNode } from "react";
 import { useApp, ACCENTS, type AccentId, type AgentChoice } from "../store/app";
@@ -89,6 +89,9 @@ export function CommandPalette() {
           </Item>
         </Command.Group>
         <Command.Group heading="Workspace">
+          <Item value="designz ui figma design interface artboard" icon={<Palette className="size-4" />} onSelect={run(() => app().setView("designz"))}>
+            Designz · UI studio
+          </Item>
           <Item value="bridges mcp opencode freebuff devin copilot cursor zed" icon={<Network className="size-4" />} onSelect={run(() => app().setView("bridges"))}>
             Bridges
           </Item>
@@ -141,6 +144,12 @@ export function CommandPalette() {
           <Item value="library assets" icon={<Library className="size-4" />} onSelect={run(() => app().setView("library"))}>
             Library
           </Item>
+          <Item value="my stuff notes packs projects conversations" icon={<FolderHeart className="size-4" />} onSelect={run(() => app().setView("mystuff"))}>
+            My Stuff
+          </Item>
+          <Item value="picturz images forgegui generate picture code" icon={<ImagePlay className="size-4" />} onSelect={run(() => app().setView("picturz"))}>
+            Picturz
+          </Item>
           <Item value="providers models api keys" icon={<Plug className="size-4" />} onSelect={run(() => app().setView("providers"))}>
             Providers
           </Item>
@@ -176,13 +185,20 @@ export function CommandPalette() {
           </Command.Group>
         )}
         <Command.Group heading="Switch model">
-          {(["claude", "codex"] as const).map((k) => (
-            <Command.Item key={k} value={`model agent ${k === "claude" ? "claude code" : "codex"}`} onSelect={run(() => useAgent({ kind: k }))} className="flex h-10 items-center gap-3 rounded-[10px] px-3 text-[13px] text-fg">
+          {(["claude", "codex", "opencode"] as const).map((k) => (
+            <Command.Item key={k} value={`model agent ${k === "claude" ? "claude code" : k === "codex" ? "codex" : "opencode"}`} onSelect={run(() => useAgent({ kind: k }))} className="flex h-10 items-center gap-3 rounded-[10px] px-3 text-[13px] text-fg">
               <AgentLogo agent={{ kind: k }} size={22} />
-              <span className="flex-1">{k === "claude" ? "Claude Code" : "Codex"}</span>
+              <span className="flex-1">{k === "claude" ? "Claude Code" : k === "codex" ? "Codex" : "OpenCode"}</span>
               <span className="text-[11px] text-fg-4">Local agent</span>
             </Command.Item>
           ))}
+          {!connected.some((p) => p.id === "freebuff") && (
+            <Command.Item value="model freebuff sign in free account" onSelect={run(() => app().setView("providers"))} className="flex h-10 items-center gap-3 rounded-[10px] px-3 text-[13px] text-fg">
+              <Flame className="size-4 text-ok" />
+              <span className="flex-1">Freebuff</span>
+              <span className="text-[11px] text-fg-4">Free · sign in</span>
+            </Command.Item>
+          )}
           {connected.flatMap((p) =>
             modelsOf(p)
               .slice(0, 8)

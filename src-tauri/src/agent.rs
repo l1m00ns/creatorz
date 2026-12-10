@@ -48,6 +48,8 @@ pub struct AgentStartRequest {
     pub instructions: String,
     #[serde(default)]
     pub images: Vec<ReferenceImage>,
+    #[serde(default)]
+    pub files: Vec<ReferenceImage>,
     pub executable: Option<String>,
     #[serde(default)]
     pub disabled_skills: Vec<String>,
@@ -83,7 +85,7 @@ pub async fn agent_start(
     bridge: State<'_, Arc<Bridge>>,
     req: AgentStartRequest,
 ) -> Result<(), String> {
-    if !matches!(req.provider.as_str(), "claude" | "codex") {
+    if !matches!(req.provider.as_str(), "claude" | "codex" | "opencode") {
         return Err(format!("Unknown CLI provider {}", req.provider));
     }
     validate_id(&req.run_id)?;
@@ -135,6 +137,31 @@ pub async fn agent_start(
             prompt.push_str("Clone them faithfully: layout, spacing, type, colour, icons and proportions. Compare your result with them before finishing; when the brief is vague, the images decide.\n");
         }
     }
+    // Attached model files: written into the workspace so a CLI agent can read/parse them
+    // directly (rbxmx is XML) or import them into Studio with studio_import_file.
+    if !req.files.is_empty() {
+        let dir = workspace.join("imports");
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let mut files: Vec<PathBuf> = vec![];
+        for (i, f) in req.files.iter().enumerate() {
+            let Ok(bytes) = base64::engine::general_purpose::STANDARD.decode(f.data.as_bytes()) else { continue };
+            if bytes.is_empty() || bytes.len() > 20 * 1024 * 1024 {
+                continue;
+            }
+            let safe: String = f.name.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '.' || *c == '-' || *c == '_').take(96).collect();
+            let name = if safe.is_empty() { format!("import-{}", i + 1) } else { safe };
+            let file = dir.join(format!("{}-{name}", i + 1));
+            if std::fs::write(&file, &bytes).is_ok() {
+                files.push(file);
+            }
+        }
+        if !files.is_empty() {
+            prompt.push_str("\n\n## Attached files\nThe user attached model files. Read them and import them into Roblox Studio with studio_import_file (attached_name = the original file name) when the brief is to import/use them; otherwise inspect their contents and act as asked.\n");
+            for f in &files {
+                prompt.push_str(&format!("- {}\n", f.display()));
+            }
+        }
+    }
 
     // skills + instructions
     let mut disabled = req.disabled_skills.clone();
@@ -142,7 +169,9 @@ pub async fn agent_start(
     if !blender_on {
         disabled.push("creatorz-blender-bridge".into());
     }
-    storage::install_skills(&workspace, &disabled)?;
+    let vault_skills = crate::library::vault_skills_dir(&app);
+    let custom_skills = crate::library::custom_skills_dir(&app).ok();
+    storage::install_skills(&workspace, &disabled, vault_skills.as_deref(), custom_skills.as_deref())?;
     std::fs::write(workspace.join("CLAUDE.md"), &req.instructions).map_err(|e| e.to_string())?;
     std::fs::write(workspace.join("AGENTS.md"), &req.instructions).map_err(|e| e.to_string())?;
 
@@ -166,6 +195,33 @@ pub async fn agent_start(
         serde_json::to_vec_pretty(&json!({ "mcpServers": servers })).unwrap_or_default(),
     )
     .map_err(|e| e.to_string())?;
+
+    // OpenCode reads a project-level opencode.json. Its v2 shape nests local
+    // servers under mcp.servers and passes secrets through `environment`.
+    if req.provider == "opencode" {
+        let opencode_cfg = json!({
+            "$schema": "https://opencode.ai/config.json",
+            "mcp": {
+                "servers": {
+                    "creatorz": {
+                        "type": "local",
+                        "command": [exe, "--mcp"],
+                        "enabled": true,
+                        "environment": {
+                            "CREATORZ_BRIDGE_URL": bridge.url(),
+                            "CREATORZ_TOKEN": bridge.token,
+                            "CREATORZ_TAB": req.project_id,
+                        }
+                    }
+                }
+            }
+        });
+        std::fs::write(
+            workspace.join("opencode.json"),
+            serde_json::to_vec_pretty(&opencode_cfg).unwrap_or_default(),
+        )
+        .map_err(|e| e.to_string())?;
+    }
 
     // executable
     let program: PathBuf = match req.executable.as_ref().filter(|s| !s.trim().is_empty()) {
@@ -270,6 +326,16 @@ pub async fn agent_start(
             }
             args.push("-".into());
         }
+        "opencode" => {
+            // `run` is OpenCode's headless mode; the prompt goes through stdin.
+            args.extend(["run", "--format", "json", "--auto"].iter().map(|s| s.to_string()));
+            if let Some(m) = req.model.as_ref().filter(|s| !s.trim().is_empty()) {
+                args.extend(["--model".into(), m.trim().into()]);
+            }
+            if let Some(session) = req.resume_session.as_ref().filter(|s| !s.trim().is_empty()) {
+                args.extend(["--session".into(), session.trim().into()]);
+            }
+        }
         other => return Err(format!("Unknown CLI provider {other}")),
     }
 
@@ -290,6 +356,12 @@ pub async fn agent_start(
         .env("CREATORZ_TOKEN", &bridge.token)
         .env("CREATORZ_TAB", &req.project_id)
         .kill_on_drop(false);
+    if req.provider == "opencode" {
+        // OpenCode only discovers a project opencode.json at a git root, and
+        // Creatorz workspaces are not repos. This loads the workspace file
+        // explicitly while still merging the user's global config.
+        cmd.env("OPENCODE_CONFIG", workspace.join("opencode.json"));
+    }
     #[cfg(windows)]
     {
         cmd.creation_flags(CREATE_NO_WINDOW);

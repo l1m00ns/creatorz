@@ -94,6 +94,8 @@ export function projectSummary(p: Project, thumbnail?: string): ProjectSummary {
     id: p.meta.id,
     name: p.meta.name,
     description: p.meta.description,
+    collectionId: p.meta.collectionId,
+    collectionName: p.meta.collectionName,
     updatedAt: p.meta.updatedAt,
     createdAt: p.meta.createdAt,
     voxels: p.parts.reduce((n, pt) => n + pt.grid.size, 0),

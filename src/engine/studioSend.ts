@@ -8,6 +8,8 @@ import { ipc, onStudioResult, type StudioResult } from "../lib/ipc";
 import { useApp } from "../store/app";
 import { trackActivity, type StudioActivity } from "../store/studioLink";
 import { encodeWav, renderSound } from "./audio";
+import { CLOUD_MIME, inspectImportFile, type ImportedFileInfo } from "./importFile";
+import { importModelFile } from "./importModel";
 import { buildExportFiles } from "./exporter";
 import { partShapeMeshes } from "./shapes";
 
@@ -378,7 +380,7 @@ export async function sendAsset(project: Project, place: Placement = {}) {
  */
 export async function importClips(
   project: Project,
-  target: string,
+  target: string | undefined,
   clip?: string,
   replace = true,
   studsPerUnit = project.settings.studsPerVoxel || 0.25,
@@ -430,4 +432,44 @@ export async function sendSound(def: SoundDef, place: Placement = {}) {
   const assetId = await upload("Audio", def.name, `${def.name.replace(/[^\w-]+/g, "_")}.wav`, "audio/wav", wav);
   const tree: TreeNode = { ClassName: "Sound", Name: def.name, Properties: { SoundId: `rbxassetid://${assetId}`, Volume: 1 } };
   return landed(await send("tree", def.name, { ...tree, ...(place.parent ? { parent: place.parent } : { into: "ReplicatedStorage" }) }));
+}
+
+const IMPORT_MAX_BYTES = 20 * 1024 * 1024;
+
+/**
+ * Imports a model file into the connected Studio as-is: the file is inspected (its contents
+ * summarised for the agent), uploaded to Open Cloud with the MIME Roblox expects for its
+ * format, then inserted with LoadAsset so meshes, scripts and references survive exactly.
+ * Without an Open Cloud key, a .rbxmx is rebuilt from its parsed tree instead.
+ */
+/** Clean Studio instance name derived from a file name: spaces and punctuation become underscores, never leading digits. */
+export function cleanImportName(fileName: string): string {
+  const base = fileName.split(/[\\/]/).pop()?.replace(/\.[^.]+$/, "") ?? "Imported";
+  const cleaned = base.replace(/[^A-Za-z0-9_-]+/g, "_").replace(/^_+|_+$/g, "").replace(/^([0-9])/, "M_$1");
+  return cleaned || "Imported";
+}
+
+export async function importFileToStudio(fileName: string, bytes: Uint8Array, place: Placement = {}): Promise<{ info: ImportedFileInfo; message: string }> {
+  const info = await inspectImportFile(fileName, bytes);
+  const name = cleanImportName(fileName);
+  const mime = CLOUD_MIME[info.format];
+  if (mime) {
+    if (bytes.length > IMPORT_MAX_BYTES) throw new Error(`${fileName} is over the 20 MB upload limit.`);
+    if (cloudKey()) {
+      const assetId = await upload("Model", name, fileName.split(/[\\/]/).pop() ?? fileName, mime, bytes);
+      const result = await send("asset", name, { assetId, ...place });
+      return { info, message: `${landed(result)} Uploaded as asset ${assetId}.` };
+    }
+    if (!info.tree) throw new Error(`Importing a .${info.format} file needs an Open Cloud key (Roblox panel: API key + creator id). Only .rbxmx can be rebuilt without one.`);
+  } else if (info.format === "unknown") {
+    throw new Error(info.notes[0] ?? "Unsupported file format.");
+  }
+  // Tree fallback (.rbxmx without a key, or .obj/.stl/.ply rebuilt as a Creatorz project)
+  if (info.format === "obj" || info.format === "stl" || info.format === "ply") {
+    const project = await importModelFile(fileName, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
+    return { info, message: `${await sendAsset(project, place)} (rebuilt as a Creatorz project and sent as an EditableMesh tree)` };
+  }
+  if (!info.tree) throw new Error(`Could not import ${fileName}: no tree and no Open Cloud key.`);
+  const result = await send("tree", name, { ...info.tree, ...place });
+  return { info, message: `${landed(result)} (rebuilt from the parsed .rbxmx tree; add an Open Cloud key to upload the file itself)` };
 }

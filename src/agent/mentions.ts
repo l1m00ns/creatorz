@@ -4,7 +4,7 @@
  * routing block below so the agent reaches for the right skills and tools itself.
  */
 
-export type MentionId = "visualz" | "soundz" | "animatorz" | "modelz" | "roblox" | "designz" | "game" | "web";
+export type MentionId = "visualz" | "soundz" | "animatorz" | "modelz" | "roblox" | "designz" | "game" | "web" | "mystuff" | "picturz";
 
 export interface MentionDef {
   id: MentionId;
@@ -64,6 +64,20 @@ export const MENTIONS: MentionDef[] = [
     hint: "From one idea to a complete game",
     skill: "creatorz-game-blueprint",
     route: "read creatorz-game-blueprint, write the one-page blueprint, then build the complete playable game in order: data and economy, loop, remotes, HUD and panels, content, progression, world, polish, tests. Do not stop at a prototype.",
+  },
+  {
+    id: "mystuff",
+    label: "My Stuff",
+    hint: "Search projects, conversations, notes, packs and Picturz, then analyze what you find",
+    skill: "creatorz-workflow",
+    route: "the user called @mystuff: dig through THEIR OWN Creatorz library and analyze it — call mystuff_list / mystuff_search to pull real projects, conversations, notes, imported SFX/audio packs, Picturz images and installed vault skills, then read the matching items (mystuff_read for a note's full text or a pack's manifest) and ground your answer in what actually exists. Quote names, counts and dates; never invent files. If the user wants something built from their stuff, open/use the real project or pack by name.",
+  },
+  {
+    id: "picturz",
+    label: "Picturz",
+    hint: "Generate an exact image from code, or use ForgeGUI",
+    skill: "creatorz-picturz",
+    route: "the user called @picturz: generate an exact image — call picturz_generate with a scene `spec` (deterministic canvas rendering: gradients, measured wrapping text, shapes — no SVG) and/or picturz_forgegui when a ForgeGUI key is connected (thumbnail/gui/icon/avatar/sfx/model_3d generation with credits). Read creatorz-picturz first for sizes, presets and how to save results into My Stuff. Always look at the returned image and iterate on the spec if it is off.",
   },
   {
     id: "web",

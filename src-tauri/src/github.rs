@@ -360,3 +360,88 @@ pub async fn github_latest_release(owner: String, repo: String) -> Result<Releas
     .await
     .map_err(|e| e.to_string())?
 }
+
+/// Downloads a release asset (the MSI or NSIS setup) to a file next to it, streaming with
+/// progress events on the `creatorz:update-download` channel. Returns the saved path.
+/// The URL is a GitHub release asset (browser_download_url); interrupts leave a partial file
+/// the next attempt overwrites.
+#[tauri::command]
+pub async fn github_download_asset(app: tauri::AppHandle, url: String, file_name: String) -> Result<String, String> {
+    use std::io::Write;
+    use tauri::{Emitter, Manager};
+    let safe_name: String = file_name
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() || "._-".contains(c) { c } else { '_' })
+        .collect();
+    if safe_name.is_empty() || safe_name == ".." {
+        return Err("Invalid asset file name".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let dir = app
+            .path()
+            .app_data_dir()
+            .map_err(|e| e.to_string())?
+            .join("updates");
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        let path = dir.join(&safe_name);
+        let res = agent()
+            .get(&url)
+            .set("User-Agent", UA)
+            .set("Accept", "application/octet-stream")
+            .call();
+        let res = match res {
+            Ok(r) => r,
+            Err(ureq::Error::Status(status, _)) => return Err(format!("Download failed (HTTP {status})")),
+            Err(e) => return Err(format!("Download failed: {e}")),
+        };
+        let total: u64 = res.header("Content-Length").and_then(|s| s.parse().ok()).unwrap_or(0);
+        let mut file = std::fs::File::create(&path).map_err(|e| e.to_string())?;
+        let mut buf = [0u8; 64 * 1024];
+        let stream = res.into_reader();
+        let mut reader = std::io::BufReader::new(stream);
+        let mut done: u64 = 0;
+        loop {
+            use std::io::Read as _;
+            let n = reader.read(&mut buf).map_err(|e| e.to_string())?;
+            if n == 0 {
+                break;
+            }
+            file.write_all(&buf[..n]).map_err(|e| e.to_string())?;
+            done += n as u64;
+            let _ = app.emit(
+                "creatorz:update-download",
+                serde_json::json!({"file": safe_name, "downloaded": done, "total": total}),
+            );
+        }
+        file.flush().map_err(|e| e.to_string())?;
+        Ok(path.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// Launches a downloaded installer (MSI or NSIS setup) and asks the app to quit so the
+/// installer can replace the running binary. Only paths inside the app-data updates folder
+/// are accepted.
+#[tauri::command]
+pub async fn github_install_downloaded(app: tauri::AppHandle, path: String) -> Result<(), String> {
+    use tauri::Manager;
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join("updates");
+    let p = std::path::PathBuf::from(&path);
+    let canon_file = p.canonicalize().map_err(|e| format!("Installer not found: {e}"))?;
+    let canon_dir = dir.canonicalize().map_err(|e| e.to_string())?;
+    if !canon_file.starts_with(&canon_dir) {
+        return Err("Refusing to run a file outside the updates folder".into());
+    }
+    let lower = canon_file.to_string_lossy().to_lowercase();
+    if !(lower.ends_with(".msi") || lower.ends_with(".exe")) {
+        return Err("Only .msi and setup .exe installers can be launched".into());
+    }
+    let mut cmd = std::process::Command::new("cmd");
+    cmd.args(["/C", "start", "", &format!("\"{}\"", canon_file.to_string_lossy())]);
+    cmd.spawn().map_err(|e| format!("Could not launch the installer: {e}"))?;
+    // Give the installer a moment to start, then exit so it can replace the binary.
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    app.exit(0);
+    Ok(())
+}

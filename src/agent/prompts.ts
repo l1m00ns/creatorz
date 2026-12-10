@@ -29,7 +29,7 @@ export const TEMPLATES = [
   { id: "food", label: "Food item", icon: "cake", prompt: "A giant strawberry cupcake: pink frosting swirl, sprinkles, wrapper with stripes, a strawberry on top. Pulse animation as a collectible." },
 ] as const;
 
-const PROVIDER_LABEL: Record<ProviderId, string> = { claude: "Claude Code", codex: "Codex", api: "API model (in-app agent)" };
+const PROVIDER_LABEL: Record<ProviderId, string> = { claude: "Claude Code", codex: "Codex", opencode: "OpenCode", api: "API model (in-app agent)" };
 
 /** Skills that only apply to one family of modes (others are shared). */
 const PIXEL_SKILLS = new Set(["creatorz-voxel-modeling", "creatorz-blueprints", "creatorz-art-direction", "creatorz-characters", "creatorz-creatures", "creatorz-props-weapons", "creatorz-environments", "creatorz-vehicles", "creatorz-roblox-export"]);
@@ -59,6 +59,7 @@ const CORE_SKILLS = new Set([
   "creatorz-roblox-security",
   "creatorz-lua-development",
   "creatorz-roblox-ui",
+  "creatorz-designz",
   "creatorz-game-blueprint",
   "creatorz-web-research",
   "creatorz-art-direction",
@@ -102,7 +103,7 @@ const STUDIO_BRIEF: Record<Exclude<Studio, "model">, { role: string; rules: stri
 5. Test what you write with \`studio_playtest\` (server_code and client_code can act and measure during the test), then read \`studio_output\`. Fix and test again until it runs clean. Look with \`studio_screenshot\` when the result is visual.
 6. Assets, effects and sounds of this project go in with \`send_to_studio\` (parent and position). Then wire them: animations on an Animator, effects fired through their Play module, sounds parented to what emits them.
 7. Every change is one undo step in Studio. Never delete or rewrite what you were not asked to touch, and say what you changed.
-8. Every interface (shop, HUD, menus, inventory, dialogs) is built with CreatorzUI: install it with \`studio_ui_kit\`, follow **creatorz-roblox-ui**, and look at the result in a play test with \`studio_screenshot\` before calling it done.
+8. Every interface (shop, HUD, menus, inventory, dialogs) is designed first on the Designz artboard when the brief is visual (designz_block, designz_add/designz_update, real Lucide icons, gradients and effects, then designz_export), then built with CreatorzUI: install it with \`studio_ui_kit\`, follow **creatorz-designz** and **creatorz-roblox-ui**, and look at the result in a play test with \`studio_screenshot\` before calling it done.
 9. The user watches Studio live in Creatorz, with every call you make listed as it happens. Show them what you work on: select it with \`studio_select\` and frame it with \`studio_camera\` before and after a visible change.
 10. Animations made in Creatorz are imported, never recreated: \`studio_import_animation\` rebuilds the exact KeyframeSequences and wires them to the Animator. Use the returned ids, play them with \`Animator:LoadAnimation\`, and publish each clip when the game must keep working outside this Studio. Re-keying a Creatorz clip by hand, tweening a rig or approximating the motion is a failed answer.
 11. When the brief carries reference images, open every one before designing. They are the specification: clone the layout, spacing, type, colours, icons and proportions in the chosen style, then compare your result with \`studio_screenshot\` and fix the gaps. A plausible approximation is not a clone.
@@ -177,10 +178,10 @@ Every asset ships **detailed by default**. A blockout is not finished work: plan
 - standard: two detail passes, render after each, validate_asset once.
 - high (default): three detail passes, one close-up render, fix every HIGH and MEDIUM validation issue, run the quality-review checklist.
 - ultra: four passes, close-up renders of the face and hands, micro-detail on the primary form, validate twice and compare renders before finishing.`;
-  const cli = provider === "claude" || provider === "codex";
+  const cli = provider !== "api";
   const skillLines = enabled
     .map((s) => {
-      const loc = provider === "codex" ? ` — file: \`.agents/skills/${s.id}/SKILL.md\`` : "";
+      const loc = provider === "claude" ? "" : ` — file: \`.agents/skills/${s.id}/SKILL.md\``;
       return `- **${s.id}**${loc}: ${s.description}`;
     })
     .join("\n");
@@ -189,7 +190,9 @@ Every asset ships **detailed by default**. A blockout is not finished work: plan
       ? "Skills are installed in this workspace (`.claude/skills`). Invoke them with the Skill tool (or Read their SKILL.md) BEFORE you start modeling."
       : provider === "codex"
         ? "Skills are installed in this workspace (`.agents/skills/<id>/SKILL.md`). Read the relevant SKILL.md files (e.g. with `cat`/`Get-Content`) BEFORE you start modeling. Never modify files."
-        : "Read skills with the `read_skill` tool BEFORE you start modeling.";
+        : provider === "opencode"
+          ? "Skills are installed in this workspace (`.agents/skills/<id>/SKILL.md`). Read the relevant SKILL.md files with your read tool BEFORE you start modeling. Never modify files."
+          : "Read skills with the `read_skill` tool BEFORE you start modeling.";
   const units = mode === "pixel" ? "voxel" : "unit (1 unit = 1 grid square, same as a voxel)";
   if (studio !== "model") {
     const brief = STUDIO_BRIEF[studio];
@@ -269,10 +272,22 @@ export interface ReferenceImage {
   data: string;
 }
 
+/** A model file attached in the composer: the agent reads its summary and imports it. */
+export interface AttachedFile {
+  name: string;
+  /** Base64, no data: prefix */
+  data: string;
+  /** inspectImportFile summary read from the bytes, injected in the prompt */
+  summary: string;
+  notes: string[];
+}
+
 export interface TaskOptions {
   prompt: string;
   /** User images the agent must look at and clone */
   images?: ReferenceImage[];
+  /** Model files attached by the user: read their summary, import them into Studio */
+  files?: AttachedFile[];
   mode: "create" | "edit";
   size?: string;
   /** Ask 1-10 clarifying questions with ask_user before building */
@@ -341,11 +356,18 @@ The user attached images (${names}). They are the specification, not decoration:
 - Do not copy a protected logo or trademark: reproduce the design language and replace branding with the user's own.`;
 }
 
+function filesPrompt(files?: AttachedFile[]): string {
+  if (!files?.length) return "";
+  const blocks = files.map((f) => `### ${f.name}\n${f.summary}${f.notes.length ? `\nNotes: ${f.notes.join(" ")}` : ""}`);
+  return `## Attached model files (${files.length})\nThe user attached files and Creatorz already READ their contents:\n\n${blocks.join("\n\n")}\n\nTo put a file in the connected Studio place, call \`studio_import_file\` with attached_name = the original file name (e.g. \`Castle.rbxm\`). That reads the file again, uploads/imports it as-is and reports where it landed. If the brief is something else (inspect, clone, fix), work from the summary above and the original file in the workspace.`;
+}
+
 export function buildTaskPrompt(doc: ProjectDoc, o: TaskOptions, includeContext = true): string {
   const size = SIZES.find((s) => s.id === o.size);
   const mode = modeOf(doc.project);
   const called = mentionsPrompt(o.prompt);
   const refs = imagesPrompt(o.images);
+  const attached = filesPrompt(o.files);
   const lines: string[] = [];
   if (includeContext) {
     const saved = contextPrompt(doc.context);
@@ -355,6 +377,7 @@ export function buildTaskPrompt(doc: ProjectDoc, o: TaskOptions, includeContext 
   if (studio !== "model") {
     lines.push(studioTask(doc, o, studio));
     if (refs) lines.push("", refs);
+    if (attached) lines.push("", attached);
     if (o.annotations?.length) lines.push("", annotationsPrompt(o.annotations));
     if (called) lines.push("", called);
     if (o.economy) lines.push("", "Eco mode: batch calls by phase and keep messages short.");
@@ -375,6 +398,7 @@ export function buildTaskPrompt(doc: ProjectDoc, o: TaskOptions, includeContext 
     lines.push("Keep everything the user did not ask to change. Inspect first (get_scene, render_views), take a checkpoint, then make targeted edits (see creatorz-iteration).");
   }
   if (refs) lines.push("", refs);
+  if (attached) lines.push("", attached);
   lines.push("");
   if (o.askQuestions && o.mode === "create")
     lines.push("Discovery: ON. After get_scene, call ask_user ONCE with 1-10 targeted questions (fewer if the brief is already precise) about what the user really wants — purpose, style, proportions, colors, details, animations. Use options for most questions and write them in the user's language. Wait for the answers, then build exactly that.");

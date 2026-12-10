@@ -6,7 +6,7 @@ import { localModelList } from "../providers/models";
 import { modeOf, studioOf, uid } from "../core/project";
 import { ipc, onAgentEvent, isTauri } from "../lib/ipc";
 import { buildInstructions, buildTaskPrompt, type TaskOptions } from "./prompts";
-import { handleClaudeEvent, handleCodexEvent, type CliRunState } from "./cli";
+import { handleClaudeEvent, handleCodexEvent, handleOpencodeEvent, type CliRunState } from "./cli";
 import { runApiAgent } from "./api";
 import { useHistory } from "../store/history";
 import { useQuota } from "../store/quota";
@@ -16,13 +16,13 @@ import { logger } from "../lib/logger";
 const cliRuns = new Map<string, CliRunState>();
 const apiRuns = new Map<string, AbortController>();
 
-export const CLI_NAMES = { claude: "Claude Code", codex: "Codex" } as const;
+export const CLI_NAMES = { claude: "Claude Code", codex: "Codex", opencode: "OpenCode" } as const;
 
 export function agentLabel(a: AgentChoice): { title: string; subtitle: string } {
-  if (a.kind === "claude" || a.kind === "codex") {
+  if (a.kind !== "api") {
     const { settings, localModels } = useApp.getState();
     const model = settings[a.kind].model;
-    const catalog = getProvider(a.kind === "claude" ? "anthropic" : "openai")?.models ?? [];
+    const catalog = getProvider(a.kind === "claude" ? "anthropic" : a.kind === "codex" ? "openai" : "opencode")?.models ?? [];
     const known = model ? localModelList(a.kind, localModels, catalog).find((m) => m.id === model) : undefined;
     return { title: CLI_NAMES[a.kind], subtitle: model ? known?.label ?? model : "Default model" };
   }
@@ -33,7 +33,7 @@ export function agentLabel(a: AgentChoice): { title: string; subtitle: string } 
 
 export function providerReady(a: AgentChoice): { ok: boolean; reason?: string } {
   const { providers, settings } = useApp.getState();
-  if (a.kind === "claude" || a.kind === "codex") {
+  if (a.kind !== "api") {
     if (!isTauri) return { ok: false, reason: "Local agents need the desktop app" };
     const p = providers.find((x) => x.id === a.kind);
     if (!p?.installed && !settings[a.kind].path) return { ok: false, reason: `${CLI_NAMES[a.kind]} is not installed` };
@@ -57,6 +57,23 @@ function fallbackFor(agent: AgentChoice): AgentChoice | null {
   const fb = useApp.getState().settings.fallback;
   if (!fb || sameAgent(fb, agent)) return null;
   return providerReady(fb).ok ? fb : null;
+}
+
+/** One short, read-only pass over the current asset: verdict, flaws, fixes. */
+export async function analyzeAsset(doc: ProjectDoc) {
+  if (doc.gen.status === "running") return;
+  await startGeneration(doc, {
+    prompt:
+      "Analyze the current asset as a reviewer, without modifying anything. " +
+      "Use at most 8 read-only tool calls (inspect, validate, render a view if useful) and never call a tool that changes the asset. " +
+      "Reply with: a one-line verdict, the 3 strongest qualities, the 3 biggest problems with evidence, and the 3 highest-impact fixes in priority order. " +
+      "Keep it under 250 words and answer in the user's language.",
+    mode: "edit",
+    askQuestions: false,
+    review: false,
+    // Pending selection notes belong to the user's next real request.
+    annotations: [],
+  });
 }
 
 export async function startGeneration(doc: ProjectDoc, req: GenerateRequest) {
@@ -105,7 +122,7 @@ async function begin(doc: ProjectDoc, req: GenerateRequest, agent: AgentChoice, 
   doc.touch(false);
   logger.info("agent", `Run ${runId} · ${label.title}${label.subtitle ? ` / ${label.subtitle}` : ""}${depth ? " (fallback)" : ""}${economy ? " · eco" : ""}`, { prompt: req.prompt.slice(0, 200), annotations: annotations.length, instructions: instructions.length });
 
-  if (agent.kind === "claude" || agent.kind === "codex") {
+  if (agent.kind !== "api") {
     const provider = agent.kind;
     const fb = fallbackFor(agent);
     const st: CliRunState = { runId, docId: doc.id, provider, stderr: [], finished: false, resultSeen: false, items: new Map(), thoughts: settings.streaming.thoughts };
@@ -128,11 +145,12 @@ async function begin(doc: ProjectDoc, req: GenerateRequest, agent: AgentChoice, 
         projectId: doc.id,
         prompt: task,
         model: s.model || null,
-        effort: (provider === "claude" ? settings.claude.effort : settings.codex.effort) || null,
+        effort: (provider === "claude" ? settings.claude.effort : provider === "codex" ? settings.codex.effort : settings.opencode.effort) || null,
         permissionMode: provider === "claude" ? settings.claude.permissionMode ?? "auto" : null,
         resumeSession,
         instructions,
         images: req.images,
+        files: req.files?.map((f) => ({ name: f.name, mimeType: "application/octet-stream", data: f.data })),
         executable: s.path || null,
         disabledSkills: settings.disabledSkills,
         blender: settings.blender.enabled ? { enabled: true, command: settings.blender.command, args: settings.blender.args.split(/\s+/).filter(Boolean) } : null,
@@ -291,7 +309,8 @@ export async function initAgentEvents() {
       }
       try {
         if (st.provider === "claude") handleClaudeEvent(doc, st, obj);
-        else handleCodexEvent(doc, st, obj);
+        else if (st.provider === "codex") handleCodexEvent(doc, st, obj);
+        else handleOpencodeEvent(doc, st, obj);
       } catch (e) {
         console.warn("agent event parse error", e);
       }

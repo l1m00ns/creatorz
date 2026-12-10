@@ -177,6 +177,26 @@ const cache = new Map<string, AudioBuffer>();
 
 /** Renders a sound: layers, master tone, space, then the level is set exactly. */
 export async function renderSound(def: SoundDef): Promise<AudioBuffer> {
+  // A sound imported from an audio pack carries its real samples: play them verbatim.
+  if (def.packAudio?.base64) {
+    const b64 = def.packAudio.base64;
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const srcCtx = new OfflineAudioContext(Math.min(2, Math.max(1, 2)), 1, 44100);
+    let decoded: AudioBuffer;
+    try {
+      decoded = await srcCtx.decodeAudioData(bytes.buffer.slice(0) as ArrayBuffer);
+    } catch {
+      decoded = await audioContext().decodeAudioData(bytes.buffer.slice(0) as ArrayBuffer);
+    }
+    const ctx = new OfflineAudioContext(2, Math.max(1, Math.round(decoded.duration * SR)), SR);
+    const src = ctx.createBufferSource();
+    src.buffer = decoded;
+    const g = ctx.createGain();
+    g.gain.value = 1;
+    src.connect(g).connect(ctx.destination);
+    src.start();
+    return ctx.startRendering();
+  }
   const key = JSON.stringify({ ...def, id: 0, name: 0 });
   const hit = cache.get(key);
   if (hit) return hit;

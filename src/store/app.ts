@@ -2,23 +2,26 @@ import { create } from "zustand";
 import { toast } from "sonner";
 import type { AssetMode, Studio } from "../core/types";
 import type { ProjectSummary } from "../core/types";
-import { assetEmpty, createProject, deserializeProject, projectBlank, projectSummary, serializeProject } from "../core/project";
+import { assetEmpty, createProject, deserializeProject, modeOf, projectBlank, projectSummary, serializeProject } from "../core/project";
 import { ipc, type BridgeInfo, type ProviderStatus, type AppPaths, type LocalModels } from "../lib/ipc";
 import { ProjectDoc, getDoc, registerDoc, unregisterDoc } from "./doc";
 import { renderThumbnail } from "../engine/render";
 import { useCatalog } from "../providers/catalog";
 import { readEnvKeys } from "../lib/net";
 import { logger, type LogLevel } from "../lib/logger";
-import { DEFAULT_LANGUAGE, LANGUAGES, applyLanguage } from "../i18n/languages";
+import { DEFAULT_LANGUAGE, LANGUAGES } from "../i18n/languages";
+import { applyDocumentLanguage } from "../i18n";
 
-export type View = "home" | "playground" | "animatorz" | "library" | "providers" | "skills" | "settings" | "bridges" | "patchNotes" | "designz";
+export type View = "home" | "playground" | "animatorz" | "library" | "providers" | "skills" | "settings" | "bridges" | "patchNotes" | "designz" | "mystuff" | "picturz";
 
 /** Which agent generates assets: a local CLI agent, or a catalog provider + model through its API. */
-export type AgentChoice = { kind: "claude" } | { kind: "codex" } | { kind: "api"; provider: string; model: string };
+export type AgentChoice = { kind: "claude" } | { kind: "codex" } | { kind: "opencode" } | { kind: "api"; provider: string; model: string };
 
 export interface Connection {
   apiKey: string;
   baseUrl: string;
+  /** Account signed in on the provider's own site (Freebuff), shown in Providers */
+  account?: string;
   /** model ids discovered with "Test connection" (GET /models) */
   models?: string[];
   customModels?: string[];
@@ -26,9 +29,9 @@ export interface Connection {
   verifiedAt?: number;
 }
 
-export type AccentId = "ember" | "violet" | "azure" | "mint" | "rose" | "gold" | "vice" | "sakura" | "comic" | "mono";
+export type AccentId = "ember" | "violet" | "azure" | "mint" | "rose" | "gold" | "mono";
 
-export type ThemeId = "obsidian" | "midnight" | "aurora" | "nord" | "sand" | "vice" | "kawaii" | "webhead";
+export type ThemeId = "obsidian" | "midnight" | "aurora" | "nord" | "sand";
 
 export interface ThemeMeta {
   label: string;
@@ -37,9 +40,6 @@ export interface ThemeMeta {
   /** Applied when the theme is picked: the theme owns its accent and geometry */
   accent?: AccentId;
   radius?: number;
-  /** 4K wallpaper behind the interface */
-  wallpaper?: string;
-  tag?: string;
 }
 
 export const THEMES: Record<ThemeId, ThemeMeta> = {
@@ -48,33 +48,6 @@ export const THEMES: Record<ThemeId, ThemeMeta> = {
   aurora: { label: "Aurora", hint: "Desaturated forest-slate with a faint accent glow", swatch: ["#0a0f0d", "#16211c"] },
   nord: { label: "Nord", hint: "The arctic palette: blue-grey panels, soft contrast", swatch: ["#2e3440", "#3b4252"] },
   sand: { label: "Warm Stone", hint: "Espresso-brown panels for long evening sessions", swatch: ["#0f0d0b", "#221d18"] },
-  vice: {
-    label: "Vice City '26",
-    hint: "Sunset magenta, chrome display type, a 4K neon skyline · GTA VI energy",
-    swatch: ["#12050f", "#2a0a24"],
-    accent: "vice",
-    radius: 10,
-    wallpaper: "/wallpapers/gta.jpg",
-    tag: "Signature",
-  },
-  kawaii: {
-    label: "Strawberry Kitty",
-    hint: "Plush pastels, rounded display type, a soft 4K room · Hello Kitty energy",
-    swatch: ["#1b1016", "#2b1a22"],
-    accent: "sakura",
-    radius: 14,
-    wallpaper: "/wallpapers/hello.jpg",
-    tag: "Signature",
-  },
-  webhead: {
-    label: "Webhead",
-    hint: "Comic red and blue, halftone dots, bold display type · Spider-Man energy",
-    swatch: ["#0a0d1a", "#141b33"],
-    accent: "comic",
-    radius: 6,
-    wallpaper: "/wallpapers/spider.jpg",
-    tag: "Signature",
-  },
 };
 
 export interface ThemeSettings {
@@ -82,9 +55,7 @@ export interface ThemeSettings {
   density: "comfortable" | "compact";
   fontSize: number;
   radius: number;
-  /** Show the theme wallpaper behind translucent surfaces */
-  wallpaper: boolean;
-  /** Use the theme's display face for headings, boot screen and cards */
+  /** Display face for headings, boot screen and cards */
   themedType: boolean;
 }
 
@@ -95,9 +66,6 @@ export const ACCENTS: Record<AccentId, { label: string; a: string; b: string }> 
   mint: { label: "Mint", a: "#10b981", b: "#a3e635" },
   rose: { label: "Rose", a: "#f43f5e", b: "#fb923c" },
   gold: { label: "Gold", a: "#eab308", b: "#fde047" },
-  vice: { label: "Vice", a: "#ff2d92", b: "#ff8a3d" },
-  sakura: { label: "Sakura", a: "#f472b6", b: "#fbcfe8" },
-  comic: { label: "Comic", a: "#ef2b3f", b: "#3b82f6" },
   mono: { label: "Graphite", a: "#e4e4e7", b: "#a1a1aa" },
 };
 
@@ -107,6 +75,7 @@ export interface Settings {
   language: string;
   claude: { enabled: boolean; path: string; model: string; effort: string; permissionMode: "auto" | "default" | "acceptEdits" | "plan" | "bypassPermissions" };
   codex: { enabled: boolean; path: string; model: string; effort: string };
+  opencode: { enabled: boolean; path: string; model: string; effort: string };
   connections: Record<string, Connection>;
   favoriteModels: string[];
   /** Agents launched together by the multi-agent mode */
@@ -116,6 +85,8 @@ export interface Settings {
   roblox: { apiKey: string; creatorType: "user" | "group"; creatorId: string };
   /** GitHub device-flow session and the repository exports go to */
   github: { clientId: string; token: string; login: string; avatar: string; repo: string; branch: string };
+  /** ForgeGUI workspace API key (forgegui.dev → Dashboard → API Keys). Empty = feature off, never blocks the app. */
+  forgegui: { apiKey: string };
   /** GitHub repository that publishes releases, checked by the updater */
   updates: { repo: string; checkOnStart: boolean };
   viewport: { ao: boolean; shadows: boolean; bloom: boolean; grid: boolean; autoFocus: boolean; popEffect: boolean };
@@ -152,18 +123,20 @@ export const DEFAULT_SETTINGS: Settings = {
   language: DEFAULT_LANGUAGE,
   claude: { enabled: true, path: "", model: "", effort: "", permissionMode: "auto" },
   codex: { enabled: true, path: "", model: "", effort: "" },
+  opencode: { enabled: true, path: "", model: "", effort: "" },
   connections: {},
   favoriteModels: [],
   squad: [{ kind: "claude" }, { kind: "codex" }],
   blender: { enabled: false, command: "uvx", args: "blender-mcp" },
   roblox: { apiKey: "", creatorType: "user", creatorId: "" },
   github: { clientId: "", token: "", login: "", avatar: "", repo: "", branch: "main" },
-  updates: { repo: "l1m00ns/creatorz-update", checkOnStart: true },
+  forgegui: { apiKey: "" },
+  updates: { repo: "l1m00ns/creatorz", checkOnStart: true },
   viewport: { ao: true, shadows: true, bloom: true, grid: true, autoFocus: true, popEffect: true },
   generation: { size: "m", animate: true, autoReview: true, customInstructions: "", contextSaver: true, askQuestions: true, mode: "pixel", precision: "high" },
   export: { meshScale: 0.1, studsPerVoxel: 0.25 },
   appearance: { accent: "ember", motion: true, autoCollapse: true },
-  theme: { id: "obsidian", density: "comfortable", fontSize: 13, radius: 7, wallpaper: true, themedType: true },
+  theme: { id: "obsidian", density: "comfortable", fontSize: 13, radius: 7, themedType: true },
   fallback: null,
   economy: { enabled: false },
   streaming: { enabled: true, thoughts: true, usage: true, reconnect: true },
@@ -193,10 +166,12 @@ function mergeSettings(raw: LegacySettings | null): Settings {
     ...s,
     claude: { ...d.claude, ...(s.claude ?? {}) },
     codex: { ...d.codex, ...(s.codex ?? {}) },
+    opencode: { ...d.opencode, ...(s.opencode ?? {}) },
     connections: { ...(s.connections ?? {}) },
     blender: { ...d.blender, ...(s.blender ?? {}) },
     roblox: { ...d.roblox, ...(s.roblox ?? {}) },
     github: { ...d.github, ...(s.github ?? {}) },
+    forgegui: { ...d.forgegui, ...(s.forgegui ?? {}) },
     updates: { ...d.updates, ...(s.updates ?? {}) },
     viewport: { ...d.viewport, ...(s.viewport ?? {}) },
     generation: { ...d.generation, ...(s.generation ?? {}) },
@@ -216,7 +191,9 @@ function mergeSettings(raw: LegacySettings | null): Settings {
     "voxel-vehicles": "creatorz-vehicles", "voxel-animation": "creatorz-animation", "roblox-export": "creatorz-roblox-export",
     "asset-quality-review": "creatorz-quality-review", "blender-mcp-bridge": "creatorz-blender-bridge",
   };
-  if (!out.updates.repo.trim()) out.updates.repo = d.updates.repo;
+  if (!out.updates.repo.trim() || out.updates.repo === "l1m00ns/creatorz-update") out.updates.repo = d.updates.repo;
+  if (!(out.theme.id in THEMES)) out.theme.id = "obsidian";
+  if (!(out.appearance.accent in ACCENTS)) out.appearance.accent = "ember";
   if (!LANGUAGES.some((l) => l.code === out.language)) out.language = DEFAULT_LANGUAGE;
   if (!["auto", "google", "openverse", "wikimedia"].includes(out.webSearch.provider)) out.webSearch.provider = "auto";
   out.disabledSkills = out.disabledSkills.map((id) => renamed[id] ?? id);
@@ -242,7 +219,6 @@ export function applyAppearance(a: Settings["appearance"], theme: Settings["them
   r.dataset.motion = a.motion ? "on" : "off";
   r.dataset.theme = theme.id;
   r.dataset.density = theme.density;
-  r.dataset.wallpaper = theme.wallpaper && THEMES[theme.id]?.wallpaper ? "on" : "off";
   r.dataset.type = theme.themedType ? "themed" : "default";
   r.style.setProperty("--cz-font-size", `${theme.fontSize}px`);
   r.style.setProperty("--cz-radius", `${theme.radius}px`);
@@ -292,6 +268,8 @@ interface AppState {
   disconnect: (providerId: string) => void;
   refreshLibrary: () => Promise<void>;
   newProject: (name?: string, mode?: AssetMode) => ProjectDoc;
+  /** Add a separate model to a multi-model project (a small project inside the project). */
+  newModel: (source?: ProjectDoc) => ProjectDoc;
   openProject: (id: string) => Promise<ProjectDoc | undefined>;
   activateTab: (id: string) => void;
   closeTab: (id: string) => Promise<void>;
@@ -375,7 +353,7 @@ export const useApp = create<AppState>((set, get) => ({
     const settings = mergeSettings(raw as LegacySettings | null);
     set({ settings });
     applyAppearance(settings.appearance, settings.theme);
-    applyLanguage(settings.language);
+    applyDocumentLanguage(settings.language);
     logger.setLevel(settings.logging.level);
     logger.info("app", `Settings loaded · theme ${settings.theme.id} · ${settings.economy.enabled ? "eco" : "standard"} mode`);
     void useCatalog.getState().load().then(() => get().scanEnvKeys());
@@ -408,7 +386,7 @@ export const useApp = create<AppState>((set, get) => ({
     const settings = { ...cur, ...p };
     set({ settings });
     if (p.appearance || p.theme) applyAppearance(settings.appearance, settings.theme);
-    if (p.language) applyLanguage(settings.language);
+    if (p.language) applyDocumentLanguage(settings.language);
     if (p.logging?.level) logger.setLevel(p.logging.level);
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = setTimeout(() => void ipc.saveSettings(get().settings), 300);
@@ -422,9 +400,10 @@ export const useApp = create<AppState>((set, get) => ({
       void get().loadLocalModels();
       const a = get().settings.agent;
       const ok = (id: string) => providers.some((p) => p.id === id && p.installed);
-      if ((a.kind === "claude" && !ok("claude")) || (a.kind === "codex" && !ok("codex"))) {
+      if ((a.kind === "claude" || a.kind === "codex" || a.kind === "opencode") && !ok(a.kind)) {
         if (ok("claude")) get().updateSettings({ agent: { kind: "claude" } });
         else if (ok("codex")) get().updateSettings({ agent: { kind: "codex" } });
+        else if (ok("opencode")) get().updateSettings({ agent: { kind: "opencode" } });
       }
     } catch (e) {
       toast.error("Provider detection failed", { description: String(e) });
@@ -479,6 +458,38 @@ export const useApp = create<AppState>((set, get) => ({
     const tabs = [...get().tabs, doc.id];
     set({ tabs, activeTab: doc.id, view: "playground" });
     persistTabs();
+    return doc;
+  },
+
+  newModel: (source) => {
+    const base = source ?? getDoc(get().activeTab ?? "");
+    if (!base) return get().newProject();
+    const meta = base.project.meta;
+    if (!meta.collectionId) {
+      meta.collectionId = meta.id;
+      meta.collectionName = meta.name;
+      base.touch();
+    }
+    const collectionId = meta.collectionId!;
+    const collectionName = meta.collectionName ?? meta.name;
+    const ids = new Set<string>([collectionId]);
+    for (const p of get().library) if (p.id === collectionId || p.collectionId === collectionId) ids.add(p.id);
+    for (const id of get().tabs) {
+      const d = getDoc(id);
+      if (d && (d.id === collectionId || d.project.meta.collectionId === collectionId)) ids.add(d.id);
+    }
+    const project = createProject(`${collectionName} · Model ${ids.size + 1}`, modeOf(base.project));
+    project.meta.collectionId = collectionId;
+    project.meta.collectionName = collectionName;
+    project.settings.studio = base.project.settings.studio;
+    project.settings.studsPerVoxel = base.project.settings.studsPerVoxel;
+    const doc = new ProjectDoc(project);
+    doc.dirty = true;
+    registerDoc(doc);
+    set({ tabs: [...get().tabs, doc.id], activeTab: doc.id, view: "playground" });
+    persistTabs();
+    // Keep the first model's collection fields on disk even if it is closed right after.
+    if (base.dirty) void get().saveDoc(base).catch(() => undefined);
     return doc;
   },
 

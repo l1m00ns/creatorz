@@ -22,6 +22,7 @@ import {
 } from "../core/shapes";
 import { descendantsOf, modeOf, partBounds, projectBounds, sanitizeName, shapeCount, topoParts, uid, uniqueName, voxelCount, wouldCreateCycle } from "../core/project";
 import { MAX_SHAPES_PER_PART, MODE_LABEL, SHAPE_KINDS, mirrorShape, normalizeShape, shapeAABB, shapeTriangles } from "../core/mesh";
+import { describeZFight, findZFights, fixZFights, zFightIssues, type ZFItem } from "./zfight";
 import type { AssetMode, MeshShape, ShapeKind } from "../core/types";
 import { closeLoop, evalTrack, makeKey, normalizeEasing, sortKeys } from "../core/anim";
 import { PRESETS, applyPreset } from "../core/presets";
@@ -39,6 +40,9 @@ import { SOUNDZ_TOOLS } from "./toolsSoundz";
 import { VISUALZ_TOOLS } from "./toolsVisualz";
 import { STUDIO_TOOLS } from "./toolsStudio";
 import { DESIGNZ_TOOLS } from "./toolsDesignz";
+import { ACCOUNT_TOOLS } from "./toolsAccount";
+import { MYSTUFF_TOOLS } from "./toolsMyStuff";
+import { BORROW_TOOLS } from "./toolsBorrow";
 import { TEXTURE_TOOLS } from "./toolsTextures";
 
 // ------------------------------------------------------------------------------------------------ types
@@ -56,7 +60,7 @@ export interface ToolContext {
   source: "mcp" | "api" | "user";
 }
 export type Schema = Record<string, unknown>;
-export type ToolCategory = "inspect" | "build" | "mesh" | "paint" | "modify" | "parts" | "animate" | "audio" | "vfx" | "studio" | "design" | "project" | "export" | "research" | "system";
+export type ToolCategory = "inspect" | "build" | "mesh" | "paint" | "modify" | "parts" | "animate" | "audio" | "vfx" | "studio" | "design" | "project" | "export" | "research" | "system" | "library";
 
 export interface ToolDef {
   name: string;
@@ -742,7 +746,7 @@ def({
 });
 
 /** Tools that make no sense inside a batch (they wait, read, export or manage history). */
-const BATCH_DENY = new Set(["batch", "ask_user", "undo", "new_scene", "render_views", "export_asset", "checkpoint", "restore_checkpoint", "validate_asset", "preview_animation", "analyze_model", "get_section", "transform_model", "render_sound", "render_effect", "list_sounds", "list_effects", "send_to_studio", "studio_import_animation", "studio_run_luau", "studio_playtest", "studio_screenshot"]);
+const BATCH_DENY = new Set(["batch", "ask_user", "undo", "new_scene", "render_views", "export_asset", "checkpoint", "restore_checkpoint", "validate_asset", "preview_animation", "analyze_model", "get_section", "transform_model", "render_sound", "render_effect", "list_sounds", "list_effects", "send_to_studio", "studio_import_animation", "studio_import_file", "studio_run_luau","studio_playtest", "studio_screenshot", "account_cloud", "account_publish_place", "account_upload_asset", "account_datastore", "picturz_forgegui", "picturz_generate", "skills_import_pack", "vault_status", "packs_manage", "notes_manage", "library_inspect_file", "borrow_from_project", "borrow_list"]);
 
 def({
   name: "batch",
@@ -809,6 +813,41 @@ def({
   }),
   run: (a, { doc }) => validateAsset(doc, { symmetric: a.symmetric !== false, budget: a.budget ?? 60000, grounded: a.grounded !== false }),
 });
+
+def({
+  name: "fix_zfighting",
+  title: "Fix z-fighting",
+  category: "inspect",
+  mutates: true,
+  description:
+    "Detect coplanar faces that will flicker (z-fight) and auto-fix them: the second shape of each pair is nudged 0.02 world units off the shared plane. With apply=false (default) it only reports; with apply=true it moves shapes and reports what it could not fix (very thin shapes, merge or delete those by hand). Mesh modes only; voxel models cannot z-fight. See creatorz-zfight-audit.",
+  schema: obj({
+    apply: bool("Actually move the shapes (default false — dry run report only)"),
+    part: str("Optional part name/id to restrict the scan to (default: whole asset)"),
+  }),
+  run: (a, { doc }) => fixZfightingTool(doc, { apply: a.apply === true, part: a.part }),
+});
+
+function fixZfightingTool(doc: ProjectDoc, o: { apply: boolean; part?: string }): string {
+  const p = doc.project;
+  if (modeOf(p) === "pixel") return "Voxel models cannot z-fight — adjacent voxels share faces exactly by design. Nothing to fix.";
+  let items: ZFItem[] = p.parts
+    .filter((pt) => pt.visible && (!o.part || pt.id === o.part || pt.name.toLowerCase() === o.part.toLowerCase()))
+    .flatMap((pt) => (pt.shapes ?? []).map((sh) => ({ sh, box: shapeAABB(sh), part: pt })));
+  if (!items.length) return "No visible shapes to scan.";
+  const fights = findZFights(items);
+  if (!fights.length) return `Clean — no coplanar face pairs across ${items.length} shapes. No z-fighting.`;
+  const lines = fights.map((f, i) => describeZFight(f, i));
+  if (!o.apply) return `Found ${fights.length} z-fighting pair(s) (dry run — nothing moved):\n${lines.join("\n")}\nRe-run with apply=true to nudge the second shape of each pair by 0.02.`;
+  const { moved, skipped } = fixZFights(fights);
+  const movedNames = [...moved.entries()].map(([id, d]) => {
+    const name = items.find((it) => it.sh.id === id)?.sh.name ?? id;
+    return `"${name}" by [${d.map((v) => v.toFixed(2)).join(", ")}]`;
+  });
+  const skippedLines = skipped.map((f) => `  could not fix: ${describeZFight(f, 0)} — shape thinner than 0.03 on that axis; merge it or delete it by hand`);
+  void items;
+  return `Fixed ${moved.size} shape(s) (${fights.length - skipped.length} pair(s) resolved): ${movedNames.join("; ")}${skippedLines.length ? `\n${skippedLines.join("\n")}` : ""}\nRe-run fix_zfighting to confirm the surface is clean.`;
+}
 
 type Issue = { sev: "HIGH" | "MEDIUM" | "LOW"; text: string; fix: string };
 
@@ -901,6 +940,7 @@ function validateMesh(doc: ProjectDoc, o: { symmetric: boolean; budget: number; 
   if (tris > triBudget) issues.push({ sev: "MEDIUM", text: `~${tris} triangles is heavy for ${MODE_LABEL[mode]} (target under ${triBudget})`, fix: mode === "lowpoly" ? "lower segments (6-8) and sphere detail (0-1)" : "lower segments on small parts" });
   if (mode === "lowpoly" && items.filter((it) => it.sh.kind === "box").length / items.length > 0.85 && items.length > 8)
     issues.push({ sev: "LOW", text: "almost only boxes — it may read as voxel/blocky rather than low poly", fix: "use tapered cylinders, cones, icospheres, extrudes and lathes for silhouettes (creatorz-lowpoly-modeling)" });
+  for (const f of zFightIssues(items as ZFItem[])) issues.push(f);
   structureIssues(p, issues);
   return scoreReport(`${MODE_LABEL[mode]} · ${items.length} shapes · ~${tris} triangles · ${p.parts.length} part(s) · ${colors.size} colors · size ${(max[0] - min[0]).toFixed(1)}×${(max[1] - min[1]).toFixed(1)}×${(max[2] - min[2]).toFixed(1)}`, issues);
 }
@@ -2718,7 +2758,7 @@ def({
   },
 });
 
-TOOLS.push(...TEXTURE_TOOLS, ...ANIMATORZ_TOOLS, ...SOUNDZ_TOOLS, ...VISUALZ_TOOLS, ...STUDIO_TOOLS, ...DESIGNZ_TOOLS);
+TOOLS.push(...TEXTURE_TOOLS, ...ANIMATORZ_TOOLS, ...SOUNDZ_TOOLS, ...VISUALZ_TOOLS, ...STUDIO_TOOLS, ...DESIGNZ_TOOLS, ...ACCOUNT_TOOLS, ...MYSTUFF_TOOLS, ...BORROW_TOOLS);
 
 export const TOOL_MAP = new Map(TOOLS.map((t) => [t.name, t]));
 

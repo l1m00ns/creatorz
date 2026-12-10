@@ -1,27 +1,106 @@
+<div align="center">
+
 # Creatorz
 
-A desktop app for making game assets with an AI agent. No account required: your agent works inside the app with its own tools, and you see each change as it happens. An optional Discord sign-in keeps settings, quotas and studio links across machines.
+![Creatorz](public/brand/creatorz-banner-1600x900.png)
+
+**An AI studio for game assets — models, animation, sound, effects, exact images and UI, driven by an agent you watch work live.**
+
+[![Latest release](https://img.shields.io/github/v/release/l1m00ns/creatorz?style=flat-square&color=orange)](https://github.com/l1m00ns/creatorz/releases/latest)
+![Version](https://img.shields.io/badge/version-3.0.3-orange?style=flat-square)
+![Windows](https://img.shields.io/badge/Windows-10%2F11-blue?style=flat-square&logo=windows)
+![Tauri 2](https://img.shields.io/badge/Tauri-2-FFC131?style=flat-square&logo=tauri)
+![React 19](https://img.shields.io/badge/React-19-61dafb?style=flat-square&logo=react)
+![License](https://img.shields.io/badge/license-Proprietary-lightgrey?style=flat-square)
+
+[Download](#download) · [Studios](#the-studios) · [Agent & MCP](#the-agent--mcp) · [Roblox](#roblox-studio) · [Proof](#proof-it-works) · [Build it yourself](#running-it)
+
+</div>
+
+Creatorz is a desktop app where an AI agent builds game assets with its own tools — voxel and mesh models, rigs and animation, physically modelled sound effects, visual effects, exact images rendered from code, and interface designs — while you watch every change happen in the window. It connects to Roblox Studio through a plugin, talks to external agents over MCP, and ships as a single Windows installer.
 
 ## Download
 
-Windows installers are attached to the [latest release](https://github.com/l1m00ns/creatorz/releases/latest): `Creatorz_x.y.z_x64-setup.exe` (recommended) or the `.msi`. They are unsigned, so SmartScreen warns once - **More info > Run anyway**.
+Grab the latest build from [GitHub Releases](https://github.com/l1m00ns/creatorz/releases/latest):
 
-`installer/` is a separate setup app with the Creatorz look: it downloads the `.msi` from a GitHub release, verifies the checksum when one is set, installs silently with the folder and shortcut options you pick, and shows real progress. Set `RELEASE_URL` and `MSI_FILE` in `installer/src-tauri/src/config.rs`, then `npm run installer`.
+- **`Creatorz_3.0.3_x64_en-US.msi`** — recommended
+- **`Creatorz_3.0.3_x64-setup.exe`** — NSIS alternative
+
+Both are unsigned, so SmartScreen warns once — **More info → Run anyway**.
+
+**Auto-update:** the app checks `l1m00ns/creatorz` for a newer release (at most once every six hours, and on start if enabled). The banner shows the release notes, downloads the MSI (or setup) with live progress, and runs it. Settings → GitHub → Updates controls the repository and the check.
+
+<img src="docs/media/flow.svg" alt="Workflow: brief, agent tools, studios, render check, export" width="100%">
+
+## The studios
 
 | Studio | What it does |
 |---|---|
-| **Models** | Builds props, characters and buildings as voxels (Pixel), faceted meshes (Low Poly) or smooth PBR meshes (Normal, beta) with studio lighting, soft shadows, automatic chamfers and procedural colour + normal textures. |
-| **Animatorz** | Imports GLB, glTF, FBX, OBJ, STL or PLY. Fits a skeleton if there is none, binds the mesh with smooth weights, and animates it. |
-| **Soundz** | Designs sound effects from physical models: struck objects by material and shape, friction, debris, liquids, voices, strings. Exports WAV. |
-| **Visualz** | Builds effects from GPU particles, animated 3D shells, ribbons, ground marks and lights, on their own or on an animation. Tuned presets (slash, impact, explosion, heal, portal, fire, rain, aura, muzzle, shockwave) are starting points to refine. Exports spritesheets and Roblox emitters. |
-| **Roblox** | Shows the connected Roblox Studio live, with its explorer, output and every change the agent makes in it. |
-| **Designz** | A 1280×720 UI canvas with layers, drag and resize, four presets, and export to a complete Roblox ScreenGui script, SVG and JSON. |
+| **Modelz** | Props, characters and buildings as voxels (Pixel), faceted meshes (Low Poly) or smooth PBR meshes (Normal) — studio lighting, soft shadows, chamfers, procedural colour + normal textures. |
+| **Animatorz** | Imports GLB/glTF/FBX/OBJ/STL/PLY, fits a humanoid (R15), quadruped, chain or custom skeleton, binds with heat-diffusion weights, animates. |
+| **Soundz** | Sound effects from physical models: struck objects by material and shape, friction, debris, liquids, voices, strings, grains. Renders waveform + spectrogram + measurements for the agent, exports WAV. |
+| **Visualz** | GPU particles, animated 3D shells, ribbons, ground marks and lights — presets (slash, impact, explosion, heal, portal, fire, rain, aura, muzzle, shockwave) to refine. Exports spritesheets and Roblox emitters. |
+| **Picturz** | Exact images from a declarative scene spec, drawn natively on canvas (no SVG): gradients, measured wrapping text, shapes, seeded grain, vignette. Full visual Studio beside the code tab — drag/resize, layers, properties, templates, undo. 11 presets (Roblox/YouTube thumbnails, OG, icon, GUI, story, avatar…). ForgeGUI generations (thumbnail, GUI, avatar, icon, clothing, 3D model, music, SFX, animation) poll-and-save with their real format. |
+| **Designz** | A 1280×720 UI canvas with layers, drag/resize, 1,600+ Lucide icons, 84 fonts, 30 interface blocks, gradients/shadows/glows — exports a complete Roblox ScreenGui LocalScript. |
+| **My Stuff** | Notes, imported packs (SFX, asset zips), projects and Picturz renders in one searchable home. `@mystuff` digs through it. |
+| **Roblox** | The connected Studio live: explorer, output and every change the agent makes there. |
 
-One project holds the model, its clips, its sounds and its effects. Sounds and effects can be placed on a clip's timeline.
+<table>
+<tr>
+<td width="50%"><img src="docs/media/shot-model.png" alt="Modelz studio"></td>
+<td width="50%"><img src="docs/media/shot-visualz.png" alt="Visualz studio"></td>
+</tr>
+<tr>
+<td width="50%"><img src="docs/media/shot-soundz.png" alt="Soundz studio"></td>
+<td width="50%"><img src="docs/media/shot-roblox.png" alt="Roblox Studio live"></td>
+</tr>
+</table>
 
-Attach reference images in the composer (button, paste or drag and drop): the agent opens them and clones the layout, spacing, type scale and colours instead of approximating, then checks its result against them. Animations made in Creatorz are imported into Studio exactly as authored with `studio_import_animation` — same poses, times, easing and markers — and wired to the rig's Animator; they are never re-keyed by hand.
+One project holds the model, its clips, its sounds and its effects; sounds and effects can sit on a clip's timeline. Attach reference images in the composer (button, paste, drag): the agent opens them and clones layout, spacing, type scale and colours, then checks its result against them.
 
-Mesh assets can carry complete procedural textures: `create_texture` writes a colour map and a matching normal map from a preset or custom pattern layers, and `apply_texture` places it on shapes with UV repeats. The maps travel in GLB/GLTF and in the Open Cloud GLB path to Roblox; `.rbxmx` Parts and the plugin tree cannot carry them. Export has two tabs: **Model** for every current format, and **Video** for an automatic presentation — pick 16:9 720p/1080p, square or vertical, the frame rate and the time per clip, and Creatorz records the title card, every animation with its effects and the end card.
+## The agent & MCP
+
+No account required — Claude Code and Codex on your machine are detected with no key; cloud providers work with an API key (some have free tiers); several agents can build one brief in parallel, each in its own tab.
+
+- **140+ tools**, every change visible live, each arriving in Studio as one undo step.
+- **Self-checking tools:** `render_views` (geometry/poses), `render_sound` (waveform, spectrogram, measurements), `render_effect` (frames across an effect's life) — the agent looks at its own work before calling it done.
+- **MCP server** (`creatorz --mcp`): external agents (Claude Code, Codex, OpenCode, Freebuff, Cursor, Cline, Windsurf…) drive the whole app; skills are MCP resources, prompts cover common jobs (build a game, design UI, exact image, borrow an asset…).
+- **Bridges** (sidebar → Bridges) configure the agents already installed in one click, backing up the previous config file.
+- **Borrow between your models:** `borrow_list` inventories another Library model; `borrow_from_project` copies a part (voxels, shapes, children, pivots), a voxel region, an animation (tracks remapped) or a sound into the current build. The source is never modified.
+- **Skills:** bundled agent skills mirror the app ([`skills/`](skills)); custom `.zip`/folder skill packs import from Skills → Library and install into every agent workspace automatically; the opt-in **Lih Folt Vault V2** (~1.40 GB) adds 22 more.
+- **Mentions:** `@modelz`, `@soundz`, `@visualz`, `@picturz`, `@mystuff`, `@animatorz`, `@roblox`, `@designz`, `@web` route the brief with the right skill and tools in the same prompt.
+
+**Rewind:** every agent message carries a rewind button — conversation history rolls back to that point without reverting a single voxel or Studio change.
+
+## Roblox Studio
+
+1. Creatorz → **Roblox Studio** → **Install**: copies the plugin to your Roblox Plugins folder. Restart Studio.
+2. In Studio, Plugins tab → Creatorz, enter the code shown in the app. Studio asks once to allow requests to this computer.
+3. Creatorz → **Roblox**: the Studio window live, beside the explorer, output and a feed of the agent's changes. Ask for anything in the place: instances, scripts, Luau (`studio_run_luau`), assets, effects, sounds, play tests (`studio_playtest`), screenshots.
+
+| Sent | Arrives as |
+|---|---|
+| Voxel asset | Model with box Parts, Motor6D rig, clips under `AnimSaves` |
+| Mesh asset | Rig with one MeshPart per material per bone (EditableMesh); textured meshes take the GLB/Open Cloud path |
+| Imported model, no key | Rigid pieces per bone, textures baked to vertex colors |
+| Imported model, Open Cloud key | Uploaded GLB: skin weights and textures kept |
+| Effect | Part with ParticleEmitters + `Play` module; sprites baked, shells/ribbons become flipbook particles |
+| Sound | Uploaded with your Open Cloud key, inserted as a Sound |
+
+Animations made in Creatorz import into Studio **exactly as authored** (`studio_import_animation` — same poses, times, easing, markers), never re-keyed by hand. The plugin is installed locally; publishing it to the Creator Store is a manual step from `src-tauri/resources/Creatorz.rbxmx`.
+
+The link is a loopback server (ports 34877–34880) that refuses browser requests; everything except pairing needs the token issued against the single-use code.
+
+## Proof it works
+
+Real, checkable claims — every one maps to code in this repo:
+
+- **Exact images are deterministic.** Picturz (`src/engine/picturz.ts`) renders a spec on canvas with a seeded grain (`mulberry32`), so the same spec gives the same pixels every run. Legacy SVG/scene inputs still render for compatibility.
+- **Sounds are measured, not guessed.** `render_sound` returns attack time, per-band decay, energy per band and inharmonicity; pack audio plays its real samples verbatim (`SoundDef.packAudio`).
+- **Animations survive the trip to Studio.** Creatorz clips become exact `KeyframeSequence`s via `studio_import_animation`; the export refuses to silently re-key.
+- **Imports never fail silently.** `studio_import_file` returns the inspected contents (classes, outline, scripts) even on failure; `library_inspect_file` audits any `.rbxm/.rbxmx/.obj/.stl/.ply` read-only first.
+- **Updates are verifiable.** The updater (`src/store/updates.ts` + `github_latest_release`/`github_download_asset` in Rust) only accepts the exact `Creatorz_<version>_x64_en-US.msi` (or family MSI/setup) from `l1m00ns/creatorz`, streams it to the app-data updates folder with progress, and refuses to launch anything outside that folder.
+- **Type-checked and built.** `npx tsc --noEmit` clean; the release build produces the MSI + NSIS from the same tree that ships here. Run `npm run test:rust` for the Rust tests.
 
 ## Running it
 
@@ -29,72 +108,17 @@ Needs Node 20+ and Rust.
 
 ```bash
 npm install
+npm run app          # dev
+npm run app:build    # MSI + NSIS setup
+npm run typecheck    # tsc --noEmit
+npm run test:rust    # Rust tests
 ```
 
-```bash
-npm run app
-```
+## Account, quotas, themes
 
-`npm run app:build` makes an installer. `npm run typecheck` checks the types, `npm run test:rust` runs the Rust tests.
+Discord sign-in is optional (OAuth2 + PKCE loopback, `identify`/`email` only, no secret stored). Settings → Usage tracks tokens per provider turn with a daily/monthly budget; the composer estimates the next run's cost before you send it, and **Eco mode** trims skills and batches calls. Web research is off by default (globe button; Openverse/Wikimedia with author + licence).
 
-## Account, quotas and eco mode
-
-Signing in with Discord is optional and uses only the `identify` and `email` scopes through the authorization code flow with PKCE and a loopback listener owned by the app. The redirect is `http://127.0.0.1:53134/callback`; register that exact URL and enable **Public Client** on the Discord application. No password or Client Secret is stored, and the token stays on the machine. Creatorz ships its own Client ID; replace it in Settings → Account to use another application.
-
-Settings → Usage tracks tokens in and out per provider turn, estimates spend with the catalog price, and lets you set a daily or monthly budget. The composer shows the estimated cost of the next run before you send it. **Eco mode** trims the skill list, asks for one batched call per phase and one render per phase. The sparkle button enhances a brief locally, without spending tokens.
-
-Web research is off by default. The globe button in the composer lets agents find real reference images (Openverse, Wikimedia Commons) with author and licence, and look at them before modelling.
-
-## Mentions, themes and GitHub
-
-Type `@` in the composer to call a studio directly: `@visualz`, `@soundz`, `@animatorz`, `@modelz`, `@roblox`, `@designz`, `@web`. The agent receives the matching skill and tool route in the same prompt, so it acts on the mention without being told again.
-
-Three signature themes ship with 4K backdrops and their own display faces: **Vice City '26** (Anton), **Strawberry Kitty** (Baloo 2) and **Webhead** (Bangers). Picking one applies its accent and corner radius; Auto-tune restores the intended look after manual edits. Wallpapers and display type can be turned off.
-
-Settings → GitHub connects through the OAuth device flow (paste your OAuth App Client ID, no secret), pushes the active asset, a Markdown summary and the Designz artboard to a repository and branch you choose, and checks the latest release for updates. The updater shows a quiet banner with the release link and checks at most every six hours.
-
-Ctrl+Shift+I or F12 opens the in-app DevTools: steps, network, agents, state and frame rate, with a JSON export for bug reports.
-
-## AI agents
-
-Claude Code and Codex are detected on the machine and need no key. Cloud providers work with an API key, and some have free tiers. Several agents can build one brief in parallel, each in its own tab.
-
-**Bridges** (sidebar → Bridges) connect the agents already on the machine in one click: Claude Code, Codex, OpenCode, Freebuff, Devin, GitHub Copilot, VS Code, Claude Desktop, Cursor, Cline, Zed and Windsurf. Each client gets the entry its own documentation specifies, the previous config file is backed up, and nothing else in the file is touched.
-
-Agents reach the app through an MCP server (`creatorz --mcp`) and through skills in [`skills/`](skills). The Roblox pack covers Luau, instances, remotes, DataStore, physics, pathfinding, terrain, tweening, audio, cameras, chat, monetization, security, optimization, testing, avatars and animation, each with the official documentation links and production patterns. Each kind of output also has a tool that shows it back to the agent: `render_views` for geometry and poses, `render_sound` for a waveform, a spectrogram and measurements, `render_effect` for frames across an effect's life.
-
-## Animatorz
-
-Choose Animatorz in the sidebar, then drop a file or pick something from the library.
-
-- `auto_rig` fits a humanoid (R15 bone names), quadruped, chain or custom skeleton.
-- `set_joints` moves joints and rebinds. Weights come from heat diffusion on the mesh.
-- With the Rotate or Move tool selected, dragging a bone keys it at the playhead.
-
-Heat diffusion treats disconnected pieces separately, so armor plates or a hat can follow a different bone than expected, and shoulders collapse a little at extreme angles.
-
-## Roblox Studio
-
-1. In Creatorz, open **Roblox Studio** in the sidebar and press **Install**. This copies the plugin to the Roblox Plugins folder, and its icon to the content folder of each installed Studio version. Restart Studio.
-2. In Studio, open the Plugins tab, then Creatorz, and enter the code shown in the app. Studio asks once to allow requests to this computer.
-3. Open **Roblox** in the sidebar. The Studio window shows there live, beside the place's explorer, its output and the list of what the agent does. Ask the agent for anything in the place: it reads and edits instances and scripts, runs Luau in Studio, sends assets, effects and sounds from the project, and runs play tests.
-
-| Sent | Arrives as |
-|---|---|
-| Voxel asset | Model with box Parts, Motor6D rig, clips under `AnimSaves` |
-| Mesh asset | The same rig with one MeshPart per material on each bone, built from EditableMesh and uploaded with your Studio account. A mesh with custom textures takes the GLB/Open Cloud path so the maps survive. |
-| Imported model, no key | Rigid pieces per bone, textures baked to vertex colors |
-| Imported model, Open Cloud key | Uploaded as a GLB: skin weights and textures kept |
-| Effect | Part with ParticleEmitters and a `Play` module. Particle sprites are baked from the effect; shells, ribbons, marks, slashes, beams and lightning become flipbook particles; lights stay lights. |
-| Sound | Uploaded with your Open Cloud key, then inserted as a Sound |
-
-Sounds and effects on a clip arrive as keyframe markers. Clips still have to be published from the Animation Editor to play in a game.
-
-The plugin is installed locally. It is not on the Creator Store: publishing it there needs a Roblox account and is a manual step, from the file `src-tauri/resources/Creatorz.rbxmx`, with the icon `public/brand/creatorz-roblox-plugin-512.png`.
-
-Every change the agent makes in Studio is one undo step there.
-
-The link is a server on 127.0.0.1, ports 34877 to 34880. It refuses requests that carry a browser `Origin` header, and everything except pairing needs the token issued against the single-use code.
+Five themes (Obsidian, Midnight, Aurora, Nord, Sand) with accent colours, density, radius and font size. Ctrl+Shift+I / F12 opens in-app DevTools (steps, network, agents, state, frame rate) with JSON export for bug reports.
 
 ## Project layout
 
@@ -102,13 +126,17 @@ The link is a server on 127.0.0.1, ports 34877 to 34880. It refuses requests tha
 src/core        Data model, voxels, meshes, skinning, skeleton fitting, exporters
 src/engine      Agent tools, audio synthesis, particle runtime, rendering, import
 src/agent       Agent runner and instructions
-src/pages       Home, studios, library, providers, skills, settings
+src/pages       Home, studios, library, Picturz, My Stuff, providers, skills, settings
 src/playground  Viewport, timeline, panels
-src-tauri       Rust: MCP bridge, Studio link, agents, storage
+src-tauri       Rust: MCP bridge, Studio link, agents, storage, library, GitHub updater
 plugin/src      Luau source of the Roblox Studio plugin
 skills          Skills given to the agents
-public/brand    Logo files
+docs/media      README screenshots and diagrams
 media           The presentation film, made with HyperFrames
 ```
 
-`npm run plugin` rebuilds the plugin from `plugin/src`. `npm run logo` redraws the logo and the app icons from `scripts/build-logo.mjs`.
+`npm run plugin` rebuilds the plugin from `plugin/src`. `npm run logo` redraws the logo and app icons.
+
+---
+
+<sub>Creatorz 3.0.3 · [Changelog](PATCHNOTES_3.0.3.md) · [3.0.2](PATCHNOTES_3.0.2.md) · [3.0.1](PATCHNOTES_3.0.1.md) · Windows only, unsigned installer.</sub>

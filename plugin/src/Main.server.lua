@@ -49,6 +49,29 @@ local connected = false
 local session = 0
 local stopOutput = nil
 local stopWatch = nil
+local startSession
+local setDisconnected
+
+-- Waits for Creatorz to come back, then reuses the saved token.
+local function waitForApp(token)
+	task.spawn(function()
+		while plugin:GetSetting(TOKEN_KEY) == token do
+			task.wait(5)
+			if connected then
+				return
+			end
+			if link:resume(token) then
+				startSession(token)
+				return
+			elseif link.base then
+				-- The app is back but no longer knows this token.
+				plugin:SetSetting(TOKEN_KEY, nil)
+				setDisconnected("Connection expired. Enter a new code.")
+				return
+			end
+		end
+	end)
+end
 
 local function placeName()
 	return game.Name
@@ -159,9 +182,10 @@ local function runJob(job)
 	link:report(job.id, ok, text, data)
 end
 
-local function setDisconnected(reason)
+setDisconnected = function(reason)
 	connected = false
 	session += 1
+	ui:setInfo("")
 	if stopOutput then
 		stopOutput()
 		stopOutput = nil
@@ -191,7 +215,11 @@ local function listen(current)
 			failures += 1
 			ui:setStatus("Looking for the Creatorz app...")
 			if failures > 40 then
-				setDisconnected("The Creatorz app is closed.")
+				local token = plugin:GetSetting(TOKEN_KEY)
+				setDisconnected("The Creatorz app is closed. Waiting for it...")
+				if token then
+					waitForApp(token)
+				end
 				return
 			end
 			task.wait(3)
@@ -208,9 +236,10 @@ local function listen(current)
 	end
 end
 
-local function startSession(token)
+startSession = function(token)
 	connected = true
 	session += 1
+	local current = session
 	plugin:SetSetting(TOKEN_KEY, token)
 	ui:setConnected(true, "Connected to Creatorz.")
 	stopOutput = Output.start(function(entries)
@@ -219,8 +248,42 @@ local function startSession(token)
 	stopWatch = Watch.start(function(events)
 		link:event(events)
 	end)
-	task.spawn(listen, session)
+	task.spawn(listen, current)
+	task.spawn(function()
+		while connected and current == session do
+			local selected = Selection:Get()
+			local extra = ""
+			if #selected == 1 then
+				extra = " · " .. selected[1].Name
+			elseif #selected > 1 then
+				extra = (" · %d selected"):format(#selected)
+			end
+			ui:setInfo(("%s · %d top-level%s"):format(placeName(), #Workspace:GetChildren(), extra))
+			task.wait(3)
+		end
+	end)
 end
+
+ui.undo.Activated:Connect(function()
+	local ok = pcall(function()
+		Rpc.undo()
+	end)
+	ui:addLog(ok and "Undo" or "Nothing to undo.")
+end)
+
+ui.redo.Activated:Connect(function()
+	local ok = pcall(function()
+		Rpc.redo()
+	end)
+	ui:addLog(ok and "Redo" or "Nothing to redo.")
+end)
+
+ui.copy.Activated:Connect(function()
+	local ok = pcall(function()
+		setclipboard(ui:logText())
+	end)
+	ui:addLog(ok and "Log copied." or "Could not copy the log.")
+end)
 
 ui.action.Activated:Connect(function()
 	if connected then

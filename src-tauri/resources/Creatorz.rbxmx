@@ -49,6 +49,29 @@ local connected = false
 local session = 0
 local stopOutput = nil
 local stopWatch = nil
+local startSession
+local setDisconnected
+
+-- Waits for Creatorz to come back, then reuses the saved token.
+local function waitForApp(token)
+	task.spawn(function()
+		while plugin:GetSetting(TOKEN_KEY) == token do
+			task.wait(5)
+			if connected then
+				return
+			end
+			if link:resume(token) then
+				startSession(token)
+				return
+			elseif link.base then
+				-- The app is back but no longer knows this token.
+				plugin:SetSetting(TOKEN_KEY, nil)
+				setDisconnected("Connection expired. Enter a new code.")
+				return
+			end
+		end
+	end)
+end
 
 local function placeName()
 	return game.Name
@@ -159,9 +182,10 @@ local function runJob(job)
 	link:report(job.id, ok, text, data)
 end
 
-local function setDisconnected(reason)
+setDisconnected = function(reason)
 	connected = false
 	session += 1
+	ui:setInfo("")
 	if stopOutput then
 		stopOutput()
 		stopOutput = nil
@@ -191,7 +215,11 @@ local function listen(current)
 			failures += 1
 			ui:setStatus("Looking for the Creatorz app...")
 			if failures > 40 then
-				setDisconnected("The Creatorz app is closed.")
+				local token = plugin:GetSetting(TOKEN_KEY)
+				setDisconnected("The Creatorz app is closed. Waiting for it...")
+				if token then
+					waitForApp(token)
+				end
 				return
 			end
 			task.wait(3)
@@ -208,9 +236,10 @@ local function listen(current)
 	end
 end
 
-local function startSession(token)
+startSession = function(token)
 	connected = true
 	session += 1
+	local current = session
 	plugin:SetSetting(TOKEN_KEY, token)
 	ui:setConnected(true, "Connected to Creatorz.")
 	stopOutput = Output.start(function(entries)
@@ -219,8 +248,42 @@ local function startSession(token)
 	stopWatch = Watch.start(function(events)
 		link:event(events)
 	end)
-	task.spawn(listen, session)
+	task.spawn(listen, current)
+	task.spawn(function()
+		while connected and current == session do
+			local selected = Selection:Get()
+			local extra = ""
+			if #selected == 1 then
+				extra = " · " .. selected[1].Name
+			elseif #selected > 1 then
+				extra = (" · %d selected"):format(#selected)
+			end
+			ui:setInfo(("%s · %d top-level%s"):format(placeName(), #Workspace:GetChildren(), extra))
+			task.wait(3)
+		end
+	end)
 end
+
+ui.undo.Activated:Connect(function()
+	local ok = pcall(function()
+		Rpc.undo()
+	end)
+	ui:addLog(ok and "Undo" or "Nothing to undo.")
+end)
+
+ui.redo.Activated:Connect(function()
+	local ok = pcall(function()
+		Rpc.redo()
+	end)
+	ui:addLog(ok and "Redo" or "Nothing to redo.")
+end)
+
+ui.copy.Activated:Connect(function()
+	local ok = pcall(function()
+		setclipboard(ui:logText())
+	end)
+	ui:addLog(ok and "Log copied." or "Could not copy the log.")
+end)
 
 ui.action.Activated:Connect(function()
 	if connected then
@@ -1271,7 +1334,37 @@ end
 -- and attaches the Animation to the rig's Animator. Nothing is re-keyed by hand.
 function Rpc.import_animation(p)
 	return recorded("Import animation", function()
-		local rig = Values.resolve(p.target)
+		-- Without an explicit target, use the selected rig, then the first rig in Workspace that has an
+		-- Animator. One less thing to get wrong when the user asks for their animation in the game.
+		local target = p.target
+		if target == nil or target == "" then
+			local function wanted(inst)
+				local model = inst:IsA("Model") and inst or inst:FindFirstAncestorOfClass("Model")
+				if model and model:FindFirstChildWhichIsA("Animator", true) then
+					return model
+				end
+				return nil
+			end
+			for _, inst in ipairs(game:GetService("Selection"):Get()) do
+				local model = wanted(inst)
+				if model then
+					target = Values.pathOf(model)
+					break
+				end
+			end
+			if target == nil then
+				for _, inst in ipairs(workspace:GetDescendants()) do
+					if inst:IsA("Model") and inst:FindFirstChildWhichIsA("Animator", true) then
+						target = Values.pathOf(inst)
+						break
+					end
+				end
+			end
+			if target == nil then
+				error("No rig with an Animator in Workspace. Select the rig, or pass target: \"Workspace.MyRig\".")
+			end
+		end
+		local rig = Values.resolve(target)
 		local model = rig:IsA("Model") and rig or rig:FindFirstAncestorOfClass("Model")
 		if not model then
 			error("Import into a Model rig, such as Workspace.Dragon, not " .. Values.pathOf(rig) .. ".")
@@ -1988,6 +2081,27 @@ local function themed(guiObject, prop, color)
 	studio.ThemeChanged:Connect(apply)
 end
 
+local function smallButton(parent, text)
+	local b = Instance.new("TextButton")
+	b.AutoButtonColor = true
+	b.Size = UDim2.fromOffset(0, 24)
+	b.AutomaticSize = Enum.AutomaticSize.X
+	b.Font = Enum.Font.SourceSansSemibold
+	b.Text = text
+	b.TextSize = 12
+	b.BorderSizePixel = 0
+	themed(b, "BackgroundColor3", Enum.StudioStyleGuideColor.DialogButton)
+	themed(b, "TextColor3", Enum.StudioStyleGuideColor.DialogButtonText)
+	b.Parent = parent
+	local p = Instance.new("UIPadding")
+	p.PaddingLeft, p.PaddingRight = UDim.new(0, 8), UDim.new(0, 8)
+	p.Parent = b
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, 4)
+	c.Parent = b
+	return b
+end
+
 local function label(parent, text, size, font)
 	local l = Instance.new("TextLabel")
 	l.BackgroundTransparency = 1
@@ -2036,13 +2150,17 @@ function Widget.new(gui)
 	title.Size = UDim2.new(1, -32, 0, 22)
 	title.AutomaticSize = Enum.AutomaticSize.None
 
+	self.info = label(root, "", 12)
+	self.info.LayoutOrder = 2
+	themed(self.info, "TextColor3", Enum.StudioStyleGuideColor.DimmedText)
+
 	self.status = label(root, "", 14)
-	self.status.LayoutOrder = 2
+	self.status.LayoutOrder = 3
 
 	local row = Instance.new("Frame")
 	row.BackgroundTransparency = 1
 	row.Size = UDim2.new(1, 0, 0, 30)
-	row.LayoutOrder = 3
+	row.LayoutOrder = 4
 	row.Parent = root
 	self.row = row
 
@@ -2079,11 +2197,25 @@ function Widget.new(gui)
 	corner2.Parent = action
 
 	self.hint = label(root, "In Creatorz, open Roblox in the sidebar to get a code.", 13)
-	self.hint.LayoutOrder = 4
+	self.hint.LayoutOrder = 5
 	themed(self.hint, "TextColor3", Enum.StudioStyleGuideColor.DimmedText)
 
+	local actions = Instance.new("Frame")
+	actions.BackgroundTransparency = 1
+	actions.Size = UDim2.new(1, 0, 0, 24)
+	actions.LayoutOrder = 6
+	actions.Parent = root
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Horizontal
+	layout.Padding = UDim.new(0, 4)
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Parent = actions
+	self.undo = smallButton(actions, "Undo")
+	self.redo = smallButton(actions, "Redo")
+	self.copy = smallButton(actions, "Copy log")
+
 	self.log = label(root, "", 13)
-	self.log.LayoutOrder = 5
+	self.log.LayoutOrder = 7
 	themed(self.log, "TextColor3", Enum.StudioStyleGuideColor.DimmedText)
 	return self
 end
@@ -2099,6 +2231,15 @@ end
 
 function Widget:setStatus(text)
 	self.status.Text = text
+end
+
+-- Place name, size and current selection, refreshed by the session loop.
+function Widget:setInfo(text)
+	self.info.Text = text
+end
+
+function Widget:logText()
+	return table.concat(self.lines, "\n")
 end
 
 -- The most recent actions, newest first.

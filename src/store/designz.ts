@@ -1,26 +1,56 @@
 import { create } from "zustand";
+import { BLOCKS, type BlockLayer } from "../data/designz";
 
-export type NodeType = "rect" | "text" | "button" | "circle" | "panel";
+export type NodeKind = "panel" | "rect" | "circle" | "text" | "button" | "icon" | "line";
+/** Kept for older imports; a node kind and a node type are the same thing. */
+export type NodeType = NodeKind;
+
+export interface Shadow {
+  x: number;
+  y: number;
+  blur: number;
+  spread: number;
+  color: string;
+}
+
+export interface Glow {
+  color: string;
+  blur: number;
+}
 
 export interface DesignNode {
   id: string;
-  type: NodeType;
+  kind: NodeKind;
   name: string;
   x: number;
   y: number;
   w: number;
   h: number;
   fill: string;
+  /** Second stop; a gradient is drawn when it is set */
+  fill2?: string;
+  angle?: number;
   radius: number;
   opacity: number;
   visible: boolean;
+  locked: boolean;
+  rotate?: number;
+  blur?: number;
+  shadow?: Shadow;
+  glow?: Glow;
   text?: string;
   fontSize?: number;
+  fontFamily?: string;
   fontWeight?: "regular" | "medium" | "bold";
+  italic?: boolean;
+  letterSpacing?: number;
+  lineHeight?: number;
   color?: string;
   align?: "left" | "center" | "right";
   stroke?: string;
   strokeWidth?: number;
+  /** Lucide icon name, for kind === "icon" */
+  icon?: string;
 }
 
 export const CANVAS = { w: 1280, h: 720 };
@@ -28,150 +58,379 @@ export const CANVAS = { w: 1280, h: 720 };
 let seq = 1;
 const uid = () => `n${Date.now().toString(36)}${seq++}`;
 
-function node(type: NodeType, patch: Partial<DesignNode> = {}): DesignNode {
+const NAMES: Record<NodeKind, string> = {
+  panel: "Panel",
+  rect: "Rectangle",
+  circle: "Circle",
+  text: "Label",
+  button: "Button",
+  icon: "Icon",
+  line: "Line",
+};
+
+export function makeNode(kind: NodeKind, patch: Partial<DesignNode> = {}): DesignNode {
   const base: DesignNode = {
     id: uid(),
-    type,
-    name: type === "button" ? "Button" : type === "text" ? "Label" : type === "circle" ? "Circle" : type === "panel" ? "Panel" : "Rectangle",
+    kind,
+    name: NAMES[kind],
     x: 80,
     y: 80,
-    w: type === "text" ? 240 : 160,
-    h: type === "text" ? 32 : 56,
-    fill: type === "text" ? "#00000000" : type === "button" ? "#ef2b3f" : "#1c1c22",
-    radius: type === "circle" ? 999 : 10,
+    w: kind === "text" ? 240 : kind === "line" ? 240 : kind === "icon" ? 48 : 160,
+    h: kind === "text" ? 34 : kind === "line" ? 4 : kind === "icon" ? 48 : 56,
+    fill: kind === "text" ? "#00000000" : kind === "line" ? "#ffffff" : kind === "button" ? "#ef2b3f" : kind === "icon" ? "#00000000" : "#1c1c22",
+    radius: kind === "circle" ? 999 : kind === "button" ? 10 : 10,
     opacity: 1,
     visible: true,
-    text: type === "button" ? "Play" : type === "text" ? "Text" : undefined,
+    locked: false,
+    text: kind === "button" ? "Play" : kind === "text" ? "Text" : undefined,
     fontSize: 20,
+    fontFamily: "Inter",
     fontWeight: "medium",
+    letterSpacing: 0,
+    lineHeight: 1.3,
     color: "#ffffff",
     align: "center",
+    stroke: kind === "icon" ? "#ffffff" : undefined,
+    strokeWidth: kind === "icon" ? 2 : undefined,
+    icon: kind === "icon" ? "Sparkles" : undefined,
     ...patch,
   };
-  if (type === "text") base.fill = "#00000000";
+  if (kind === "text" || kind === "icon") base.fill = base.fill ?? "#00000000";
   return base;
 }
 
+const layersToNodes = (layers: BlockLayer[], x: number, y: number): DesignNode[] =>
+  layers.map((layer) => {
+    const { kind, ...patch } = layer;
+    return makeNode(kind, { ...patch, x: x + (patch.x ?? 0), y: y + (patch.y ?? 0) });
+  });
+
+function hudPreset() {
+  const nodes: DesignNode[] = [];
+  const block = (id: string, x: number, y: number) => {
+    const b = BLOCKS.find((v) => v.id === id);
+    if (b) nodes.push(...layersToNodes(b.build(), x, y));
+  };
+  block("health-bar", 40, 640);
+  block("currency-bar", 40, 30);
+  block("quest-card", 860, 120);
+  block("hotbar", 40, 560);
+  return nodes.map((n, i) => ({ ...n, id: `p${i}`, name: n.name }));
+}
+
 const PRESETS: Record<string, () => DesignNode[]> = {
-  hud: () => [
-    node("panel", { name: "Top bar", x: 40, y: 32, w: 1200, h: 64, fill: "#101016", radius: 14, stroke: "#ffffff", strokeWidth: 1 }),
-    node("text", { name: "Coins", x: 64, y: 50, w: 220, h: 28, text: "◇ 12,480", fontSize: 20, fontWeight: "bold", align: "left", color: "#ffd166" }),
-    node("text", { name: "Level", x: 300, y: 50, w: 220, h: 28, text: "LV. 24", fontSize: 20, fontWeight: "bold", align: "left", color: "#e8e8f0" }),
-    node("panel", { name: "Health track", x: 40, y: 660, w: 420, h: 22, fill: "#1a1a22", radius: 999 }),
-    node("rect", { name: "Health fill", x: 40, y: 660, w: 300, h: 22, fill: "#34d399", radius: 999 }),
-    node("text", { name: "Health label", x: 40, y: 620, w: 300, h: 26, text: "HP  300 / 420", fontSize: 16, fontWeight: "bold", align: "left", color: "#ffffff" }),
-    node("button", { name: "Shop", x: 1020, y: 632, w: 220, h: 64, text: "SHOP", fontSize: 22, fontWeight: "bold", fill: "#ef2b3f", radius: 12 }),
-  ],
-  menu: () => [
-    node("panel", { name: "Menu card", x: 390, y: 110, w: 500, h: 500, fill: "#0f0f15", radius: 24, stroke: "#ffffff", strokeWidth: 1 }),
-    node("text", { name: "Title", x: 390, y: 150, w: 500, h: 64, text: "NEON HEIST", fontSize: 48, fontWeight: "bold", color: "#ffffff" }),
-    node("text", { name: "Subtitle", x: 390, y: 214, w: 500, h: 28, text: "Season 4 · Night City", fontSize: 16, color: "#9aa0b4" }),
-    node("button", { name: "Play", x: 470, y: 300, w: 340, h: 64, text: "PLAY", fontSize: 24, fontWeight: "bold", fill: "#ef2b3f", radius: 14 }),
-    node("button", { name: "Shop", x: 470, y: 380, w: 340, h: 56, text: "SHOP", fontSize: 19, fontWeight: "bold", fill: "#1c1c26", radius: 14 }),
-    node("button", { name: "Settings", x: 470, y: 452, w: 340, h: 56, text: "SETTINGS", fontSize: 19, fontWeight: "bold", fill: "#1c1c26", radius: 14 }),
-    node("text", { name: "Version", x: 390, y: 560, w: 500, h: 24, text: "v1.4.0", fontSize: 13, color: "#666a7a" }),
-  ],
-  shop: () => [
-    node("panel", { name: "Window", x: 140, y: 80, w: 1000, h: 560, fill: "#0d0d13", radius: 20, stroke: "#ffffff", strokeWidth: 1 }),
-    node("text", { name: "Heading", x: 180, y: 112, w: 500, h: 44, text: "Item shop", fontSize: 30, fontWeight: "bold", align: "left", color: "#ffffff" }),
-    node("text", { name: "Close", x: 1070, y: 116, w: 40, h: 36, text: "✕", fontSize: 24, color: "#9aa0b4" }),
-    ...[0, 1, 2].flatMap((i) => [
-      node("panel", { name: `Card ${i + 1}`, x: 180 + i * 310, y: 190, w: 280, h: 400, fill: "#15151d", radius: 16 }),
-      node("rect", { name: `Art ${i + 1}`, x: 200 + i * 310, y: 210, w: 240, h: 190, fill: ["#2b3a67", "#5b2333", "#1f3b34"][i], radius: 12 }),
-      node("text", { name: `Name ${i + 1}`, x: 200 + i * 310, y: 420, w: 240, h: 30, text: ["Void Blade", "Ember Coat", "Jade Mask"][i], fontSize: 20, fontWeight: "bold", align: "left", color: "#ffffff" }),
-      node("text", { name: `Price ${i + 1}`, x: 200 + i * 310, y: 456, w: 240, h: 24, text: `${[1200, 2400, 800][i]} coins`, fontSize: 14, align: "left", color: "#ffd166" }),
-      node("button", { name: `Buy ${i + 1}`, x: 200 + i * 310, y: 520, w: 240, h: 48, text: "BUY", fontSize: 16, fontWeight: "bold", fill: "#ef2b3f", radius: 10 }),
-    ]),
-  ],
-  quest: () => [
-    node("panel", { name: "Quest card", x: 40, y: 100, w: 380, h: 210, fill: "#0f0f15", radius: 16, stroke: "#ffffff", strokeWidth: 1 }),
-    node("text", { name: "Header", x: 64, y: 120, w: 320, h: 26, text: "ACTIVE QUEST", fontSize: 13, fontWeight: "bold", align: "left", color: "#ef2b3f" }),
-    node("text", { name: "Title", x: 64, y: 150, w: 330, h: 32, text: "The Broken Signal", fontSize: 22, fontWeight: "bold", align: "left", color: "#ffffff" }),
-    node("text", { name: "Objective", x: 64, y: 188, w: 330, h: 44, text: "Reach the antenna on the east ridge", fontSize: 15, align: "left", color: "#aab0c4" }),
-    node("panel", { name: "Track", x: 64, y: 252, w: 332, h: 8, fill: "#22222c", radius: 999 }),
-    node("rect", { name: "Progress", x: 64, y: 252, w: 200, h: 8, fill: "#ef2b3f", radius: 999 }),
-  ],
+  hud: hudPreset,
+  menu: () => {
+    const b = BLOCKS.find((v) => v.id === "main-menu")!;
+    return layersToNodes(b.build(), 410, 130);
+  },
+  shop: () => {
+    const b = BLOCKS.find((v) => v.id === "shop-grid")!;
+    return layersToNodes(b.build(), 140, 80);
+  },
+  quest: () => {
+    const b = BLOCKS.find((v) => v.id === "quest-card")!;
+    const side = BLOCKS.find((v) => v.id === "minimap")!;
+    return [...layersToNodes(b.build(), 40, 100), ...layersToNodes(side.build(), 1050, 100)];
+  },
+  social: () => {
+    const lb = BLOCKS.find((v) => v.id === "leaderboard")!;
+    const card = BLOCKS.find((v) => v.id === "profile")!;
+    const chat = BLOCKS.find((v) => v.id === "chat")!;
+    return [...layersToNodes(lb.build(), 60, 80), ...layersToNodes(card.build(), 460, 80), ...layersToNodes(chat.build(), 460, 260)];
+  },
 };
 
-const KEY = "creatorz.designz.v1";
+const KEY = "creatorz.designz.v2";
+const OLD_KEY = "creatorz.designz.v1";
 
-interface DesignzState {
+interface HistoryEntry {
   nodes: DesignNode[];
-  selectedId: string | null;
+  selected: string[];
+}
+
+export interface DesignzState {
+  nodes: DesignNode[];
+  selected: string[];
   preset: string;
-  add: (type: NodeType) => void;
-  update: (id: string, patch: Partial<DesignNode>) => void;
-  remove: (id: string) => void;
-  duplicate: (id: string) => void;
+  zoom: number;
+  pan: { x: number; y: number };
+  grid: boolean;
+  snap: boolean;
+  preview: boolean;
+  past: HistoryEntry[];
+  future: HistoryEntry[];
+
+  add: (kind: NodeKind, patch?: Partial<DesignNode>) => string;
+  addBlock: (id: string, at?: { x: number; y: number }) => void;
+  update: (id: string, patch: Partial<DesignNode>, coalesce?: string) => void;
+  updateMany: (ids: string[], patch: Partial<DesignNode>, coalesce?: string) => void;
+  remove: (ids?: string[]) => void;
+  duplicate: (ids?: string[]) => void;
   reorder: (id: string, dir: -1 | 1) => void;
-  select: (id: string | null) => void;
+  bringToFront: (id: string) => void;
+  sendToBack: (id: string) => void;
+  select: (ids: string[], additive?: boolean) => void;
+  selectAll: () => void;
+  clearSelection: () => void;
+  align: (mode: "left" | "hcenter" | "right" | "top" | "vcenter" | "bottom") => void;
+  distribute: (axis: "h" | "v") => void;
+  nudge: (dx: number, dy: number) => void;
+  setZoom: (z: number) => void;
+  setPan: (p: { x: number; y: number }) => void;
+  toggle: (key: "grid" | "snap" | "preview") => void;
   loadPreset: (id: string) => void;
   load: () => void;
   reset: () => void;
+  clear: () => void;
+  undo: () => void;
+  redo: () => void;
 }
 
-export const useDesignz = create<DesignzState>((set, get) => ({
-  nodes: PRESETS.hud(),
-  selectedId: null,
-  preset: "hud",
-  add: (type) => {
-    const n = node(type, { x: 160 + (get().nodes.length % 6) * 24, y: 160 + (get().nodes.length % 6) * 24 });
-    set({ nodes: [...get().nodes, n], selectedId: n.id });
-    save();
-  },
-  update: (id, patch) => {
-    set({ nodes: get().nodes.map((n) => (n.id === id ? { ...n, ...patch } : n)) });
-    save();
-  },
-  remove: (id) => {
-    set({ nodes: get().nodes.filter((n) => n.id !== id), selectedId: get().selectedId === id ? null : get().selectedId });
-    save();
-  },
-  duplicate: (id) => {
-    const src = get().nodes.find((n) => n.id === id);
-    if (!src) return;
-    const copy = { ...src, id: uid(), x: src.x + 16, y: src.y + 16, name: `${src.name} copy` };
-    set({ nodes: [...get().nodes, copy], selectedId: copy.id });
-    save();
-  },
-  reorder: (id, dir) => {
-    const nodes = [...get().nodes];
-    const i = nodes.findIndex((n) => n.id === id);
-    const j = i + dir;
-    if (i < 0 || j < 0 || j >= nodes.length) return;
-    [nodes[i], nodes[j]] = [nodes[j], nodes[i]];
-    set({ nodes });
-    save();
-  },
-  select: (selectedId) => set({ selectedId }),
-  loadPreset: (id) => {
-    const make = PRESETS[id];
-    if (!make) return;
-    set({ nodes: make(), selectedId: null, preset: id });
-    save();
-  },
-  load: () => {
-    try {
-      const raw = localStorage.getItem(KEY);
-      if (!raw) return;
-      const data = JSON.parse(raw) as { nodes: DesignNode[]; preset?: string };
-      if (Array.isArray(data.nodes)) set({ nodes: data.nodes, preset: data.preset ?? "hud" });
-    } catch {
-      /* corrupt local design, keep the sample */
+const clone = (nodes: DesignNode[]) => nodes.map((n) => ({ ...n, shadow: n.shadow ? { ...n.shadow } : undefined, glow: n.glow ? { ...n.glow } : undefined }));
+
+let lastPush = { tag: "", at: 0 };
+
+export const useDesignz = create<DesignzState>((set, get) => {
+  const snapshot = (tag?: string) => {
+    const now = Date.now();
+    if (tag && tag === lastPush.tag && now - lastPush.at < 700) {
+      lastPush.at = now;
+      return;
     }
-  },
-  reset: () => {
-    set({ nodes: PRESETS.hud(), selectedId: null, preset: "hud" });
+    lastPush = { tag: tag ?? "", at: now };
+    set((s) => ({ past: [...s.past.slice(-79), { nodes: clone(s.nodes), selected: s.selected }], future: [] }));
+  };
+
+  const change = (fn: (nodes: DesignNode[]) => DesignNode[], tag?: string) => {
+    snapshot(tag);
+    set((s) => ({ nodes: fn(s.nodes) }));
     save();
-  },
-}));
+  };
+
+  const selectedSet = () => new Set(get().selected);
+
+  return {
+    nodes: hudPreset(),
+    selected: [],
+    preset: "hud",
+    zoom: 0.72,
+    pan: { x: 0, y: 0 },
+    grid: true,
+    snap: true,
+    preview: false,
+    past: [],
+    future: [],
+
+    add: (kind, patch = {}) => {
+      const count = get().nodes.length;
+      const node = makeNode(kind, {
+        x: 160 + (count % 5) * 28,
+        y: 140 + (count % 5) * 28,
+        ...patch,
+      });
+      change((nodes) => [...nodes, node]);
+      set({ selected: [node.id], preset: "" });
+      return node.id;
+    },
+
+    addBlock: (id, at) => {
+      const block = BLOCKS.find((b) => b.id === id);
+      if (!block) return;
+      const nodes = layersToNodes(block.build(), at?.x ?? Math.round((CANVAS.w - block.w) / 2), at?.y ?? Math.round((CANVAS.h - block.h) / 2));
+      change((list) => [...list, ...nodes]);
+      set({ selected: nodes.map((n) => n.id), preset: "" });
+    },
+
+    update: (id, patch, coalesce) => {
+      change((nodes) => nodes.map((n) => (n.id === id ? { ...n, ...patch } : n)), coalesce ? `${coalesce}:${id}` : undefined);
+    },
+
+    updateMany: (ids, patch, coalesce) => {
+      const set_ = new Set(ids);
+      change((nodes) => nodes.map((n) => (set_.has(n.id) ? { ...n, ...patch } : n)), coalesce ? `${coalesce}:${ids.join(",")}` : undefined);
+    },
+
+    remove: (ids) => {
+      const kill = new Set(ids ?? get().selected);
+      if (!kill.size) return;
+      change((nodes) => nodes.filter((n) => !kill.has(n.id)));
+      set((s) => ({ selected: s.selected.filter((id) => !kill.has(id)) }));
+    },
+
+    duplicate: (ids) => {
+      const set_ = new Set(ids ?? get().selected);
+      const copies: DesignNode[] = [];
+      change((nodes) => {
+        for (const n of nodes) {
+          if (!set_.has(n.id)) continue;
+          copies.push({ ...n, id: uid(), name: `${n.name} copy`, x: n.x + 16, y: n.y + 16 });
+        }
+        return [...nodes, ...copies];
+      });
+      if (copies.length) set({ selected: copies.map((c) => c.id) });
+    },
+
+    reorder: (id, dir) => {
+      change((nodes) => {
+        const list = [...nodes];
+        const i = list.findIndex((n) => n.id === id);
+        const j = i + dir;
+        if (i < 0 || j < 0 || j >= list.length) return nodes;
+        [list[i], list[j]] = [list[j], list[i]];
+        return list;
+      });
+    },
+
+    bringToFront: (id) => {
+      change((nodes) => {
+        const node = nodes.find((n) => n.id === id);
+        if (!node) return nodes;
+        return [...nodes.filter((n) => n.id !== id), node];
+      });
+    },
+
+    sendToBack: (id) => {
+      change((nodes) => {
+        const node = nodes.find((n) => n.id === id);
+        if (!node) return nodes;
+        return [node, ...nodes.filter((n) => n.id !== id)];
+      });
+    },
+
+    select: (ids, additive) => {
+      const current = get().selected;
+      const next = additive ? [...new Set([...current, ...ids])] : ids;
+      set({ selected: next });
+    },
+
+    selectAll: () => set({ selected: get().nodes.filter((n) => !n.locked).map((n) => n.id) }),
+    clearSelection: () => set({ selected: [] }),
+
+    align: (mode) => {
+      const ids = selectedSet();
+      if (!ids.size) return;
+      const chosen = get().nodes.filter((n) => ids.has(n.id));
+      const minX = Math.min(...chosen.map((n) => n.x));
+      const maxX = Math.max(...chosen.map((n) => n.x + n.w));
+      const minY = Math.min(...chosen.map((n) => n.y));
+      const maxY = Math.max(...chosen.map((n) => n.y + n.h));
+      change((nodes) =>
+        nodes.map((n) => {
+          if (!ids.has(n.id)) return n;
+          if (mode === "left") return { ...n, x: minX };
+          if (mode === "right") return { ...n, x: maxX - n.w };
+          if (mode === "hcenter") return { ...n, x: Math.round((minX + maxX) / 2 - n.w / 2) };
+          if (mode === "top") return { ...n, y: minY };
+          if (mode === "bottom") return { ...n, y: maxY - n.h };
+          return { ...n, y: Math.round((minY + maxY) / 2 - n.h / 2) };
+        }),
+      );
+    },
+
+    distribute: (axis) => {
+      const ids = selectedSet();
+      if (ids.size < 3) return;
+      const chosen = get().nodes.filter((n) => ids.has(n.id)).sort((a, b) => (axis === "h" ? a.x - b.x : a.y - b.y));
+      const first = chosen[0];
+      const last = chosen[chosen.length - 1];
+      const span = axis === "h" ? last.x + last.w - first.x : last.y + last.h - first.y;
+      const total = chosen.reduce((sum, n) => sum + (axis === "h" ? n.w : n.h), 0);
+      const gap = (span - total) / (chosen.length - 1);
+      let cursor = axis === "h" ? first.x : first.y;
+      const pos = new Map<string, number>();
+      for (const n of chosen) {
+        pos.set(n.id, Math.round(cursor));
+        cursor += (axis === "h" ? n.w : n.h) + gap;
+      }
+      change((nodes) => nodes.map((n) => (pos.has(n.id) ? { ...n, [axis === "h" ? "x" : "y"]: pos.get(n.id)! } : n)));
+    },
+
+    nudge: (dx, dy) => {
+      const ids = selectedSet();
+      if (!ids.size) return;
+      change((nodes) => nodes.map((n) => (ids.has(n.id) ? { ...n, x: n.x + dx, y: n.y + dy } : n)), "nudge");
+    },
+
+    setZoom: (z) => set({ zoom: Math.min(4, Math.max(0.1, Number(z.toFixed(2)))) }),
+    setPan: (pan) => set({ pan }),
+    toggle: (key) => {
+      if (key === "grid") set((s) => ({ grid: !s.grid }));
+      else if (key === "snap") set((s) => ({ snap: !s.snap }));
+      else set((s) => ({ preview: !s.preview }));
+    },
+
+    loadPreset: (id) => {
+      const make = PRESETS[id];
+      if (!make) return;
+      snapshot();
+      set({ nodes: make(), selected: [], preset: id });
+      save();
+    },
+
+    load: () => {
+      try {
+        const raw = localStorage.getItem(KEY) ?? localStorage.getItem(OLD_KEY);
+        if (!raw) return;
+        const data = JSON.parse(raw) as { nodes?: unknown; preset?: string };
+        if (!Array.isArray(data.nodes)) return;
+        const nodes = (data.nodes as Partial<DesignNode>[]).map((n) => {
+          const kind = (n.kind ?? (n as { type?: NodeKind }).type ?? "rect") as NodeKind;
+          return makeNode(kind, { ...n, kind, name: n.name ?? NAMES[kind], locked: n.locked ?? false });
+        });
+        set({ nodes, preset: data.preset ?? "" });
+      } catch {
+        /* corrupt local design, keep the sample */
+      }
+    },
+
+    reset: () => {
+      snapshot();
+      set({ nodes: hudPreset(), selected: [], preset: "hud" });
+      save();
+    },
+
+    clear: () => {
+      snapshot();
+      set({ nodes: [], selected: [], preset: "" });
+      save();
+    },
+
+    undo: () => {
+      const { past } = get();
+      const entry = past[past.length - 1];
+      if (!entry) return;
+      set((s) => ({
+        nodes: entry.nodes,
+        selected: entry.selected.filter((id) => entry.nodes.some((n) => n.id === id)),
+        past: s.past.slice(0, -1),
+        future: [{ nodes: clone(s.nodes), selected: s.selected }, ...s.future].slice(0, 80),
+      }));
+      save();
+    },
+
+    redo: () => {
+      const { future } = get();
+      const entry = future[0];
+      if (!entry) return;
+      set((s) => ({
+        nodes: entry.nodes,
+        selected: entry.selected,
+        future: s.future.slice(1),
+        past: [...s.past, { nodes: clone(s.nodes), selected: s.selected }].slice(-80),
+      }));
+      save();
+    },
+  };
+});
 
 let timer: ReturnType<typeof setTimeout> | null = null;
 function save() {
   if (timer) clearTimeout(timer);
   timer = setTimeout(() => {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ nodes: useDesignz.getState().nodes, preset: useDesignz.getState().preset }));
+      const s = useDesignz.getState();
+      localStorage.setItem(KEY, JSON.stringify({ nodes: s.nodes, preset: s.preset }));
     } catch {
       /* quota */
     }

@@ -12,11 +12,26 @@ use std::{
     time::Duration,
 };
 
-const INSTRUCTIONS: &str = "Creatorz voxel studio tools. Build voxel assets live in the Creatorz app. \
-Coordinates: Y up, the asset FRONT faces -Z, its RIGHT side is +X; voxel (x,y,z) fills [x,x+1]x[y,y+1]x[z,z+1]. \
-Workflow: get_scene -> set_project_info -> log_progress -> blockout with box/sphere/cylinder/tube/blueprint -> details with paint_surface/pixel_art -> \
-colors with recolor/gradient/noise_texture/auto_shade -> rig with create_part/duplicate_part(mirror)/update_part(pivot) -> \
-animate with animation_preset + set_keyframes -> render_views to check your work -> export_asset only when asked.";
+const INSTRUCTIONS: &str = "Creatorz Studio: a desktop 3D and Roblox studio the user is looking at right now. Everything you do here is visible live in the Creatorz window.\n\
+\n## Assets (voxel, low-poly, normal)\n\
+Coordinates: Y up, the asset FRONT faces -Z, its RIGHT side is +X; voxel (x,y,z) fills [x,x+1]x[y,y+1]x[z,z+1].\n\
+Workflow: get_scene -> set_project_info -> log_progress -> blockout (box/sphere/cylinder/tube/blueprint or add_shapes) -> details (paint_surface/pixel_art/create_texture/apply_texture) -> \
+colours (recolor/gradient/noise_texture/auto_shade) -> rig (create_part/duplicate_part mirror/update_part pivot) -> animate (animation_preset + set_keyframes) -> render_views to judge -> export_asset only when asked.\n\
+\n## Roblox Studio\n\
+The user's Studio is connected through the Creatorz plugin: studio_info, studio_tree, studio_read_script, studio_write_script, studio_set, studio_create, studio_run_luau, studio_playtest, studio_output, studio_screenshot. Read before changing, test after writing, and use playtest/screenshot to judge the result.\n\
+Animations authored in Creatorz are imported with studio_import_animation (exact KeyframeSequences, never re-created with code). Assets and effects go in with send_to_studio. Interfaces are built with CreatorzUI (studio_ui_kit).\n\
+\n## The user's Roblox account\n\
+account_status, account_cloud, account_publish_place, account_upload_asset, account_datastore and account_asset_info act on the user's real account through Open Cloud with the key the user connected. Read first, use dry_run to show an exact destructive request, never invent ids, and report the status and what changed. The key's scopes are the limit.\n\
+\n## Designz\n\
+designz_list, designz_add, designz_update, designz_block, designz_fonts, designz_icons, designz_align, designz_export build a 1280x720 interface artboard with gradients, shadows, glows, 1,600+ Lucide icons and 30 interface blocks, then hand it to Studio with CreatorzUI.\n\
+\n## Skills and protocol\n\
+The Creatorz skills are MCP resources: read creatorz://skill/creatorz-workflow first, then the skill for the job (creatorz-roblox-ui, creatorz-roblox-scripting, creatorz-animation, creatorz-designz, creatorz-quality-review...). Prompts are available for common jobs. Batch related tool calls, render once per phase, and keep two short sentences between phases.\n\
+\n## My Stuff, Picturz, skills and the vault\n\
+The user keeps notes, imported packs (SFX, asset packs), Picturz renders and custom skill packs in My Stuff. mystuff_list, mystuff_search and mystuff_read explore them (notes, packs, projects, picturz); notes_manage creates/updates/deletes notes; packs_manage lists or removes packs; pack_use_audio puts a real pack audio file into Soundz.\n\
+Picturz renders EXACT images from a declarative JSON scene spec (canvas, no SVG): picturz_generate with a `spec` (+ preset) — iterate until pixel-right, the returned image shows the result. picturz_list shows past renders. picturz_forgegui and forgegui_account use the user's ForgeGUI key (Settings -> ForgeGUI) for AI generations; without a key use picturz_generate.\n\
+Custom skill packs import with skills_import_pack (zip_path or folder): they install automatically and merge into every agent workspace on the next run. skills_list_custom lists custom (+ vault) skills, skills_read reads their SKILL.md; vault_status reports or downloads the Lih Folt Vault V2 (~1.40 GB, installed into Skills -> Library). app_navigate opens any app page; app_status snapshots the app (tabs, library, counts, key presence — never secrets).\n\
+\n## Borrowing between your own models\n\
+The user owns many models in the Library. borrow_list describes another model's parts/animations/sounds exactly; borrow_from_project copies a whole part (with children, voxels, shapes, pivots), a voxel region, an animation clip (tracks remapped to same-named parts — borrow the part first) or a sound into the current model. Source models are never modified. Prefer borrowing a good sword/arm/wing over rebuilding it.";
 
 struct Conn {
     url: String,
@@ -95,14 +110,19 @@ fn handle(m: &Value, conn: &mut Option<Conn>, tab: &Option<String>) -> Vec<Value
             };
             Ok(json!({
                 "protocolVersion": pv,
-                "capabilities": { "tools": { "listChanged": true } },
-                "serverInfo": { "name": "creatorz", "title": "Creatorz voxel studio", "version": env!("CARGO_PKG_VERSION") },
+                "capabilities": {
+                    "tools": { "listChanged": true },
+                    "resources": { "subscribe": false, "listChanged": false },
+                    "prompts": { "listChanged": false },
+                    "logging": {}
+                },
+                "serverInfo": { "name": "creatorz", "title": "Creatorz Studio", "version": env!("CARGO_PKG_VERSION") },
                 "instructions": INSTRUCTIONS
             }))
         }
         "ping" => Ok(json!({})),
         "tools/list" => match call(conn, tab, "__list_tools", json!({})) {
-            Ok(v) => Ok(json!({ "tools": v.get("tools").cloned().unwrap_or(json!([])) })),
+            Ok(v) => Ok(json!({ "tools": filter_tools(v.get("tools").cloned().unwrap_or(json!([]))) })),
             Err(e) => Ok(json!({ "tools": [offline_tool(&e)] })),
         },
         "tools/call" => {
@@ -110,6 +130,9 @@ fn handle(m: &Value, conn: &mut Option<Conn>, tab: &Option<String>) -> Vec<Value
             let args = m["params"].get("arguments").cloned().unwrap_or(json!({}));
             if name.is_empty() || name.starts_with("__") || !args.is_object() {
                 return rpc_error(id, -32602, "tools/call requires a public tool name and object arguments");
+            }
+            if name != "creatorz_connect" && !tool_enabled(&name) {
+                return rpc_error(id, -32602, &format!("{name} is disabled by CREATORZ_TOOLS for this session"));
             }
             if name == "creatorz_connect" {
                 *conn = None;
@@ -134,9 +157,33 @@ fn handle(m: &Value, conn: &mut Option<Conn>, tab: &Option<String>) -> Vec<Value
                 }
             }
         }
-        "resources/list" => Ok(json!({ "resources": [] })),
+        "resources/list" => match call(conn, tab, "__resources", json!({})) {
+            Ok(v) => Ok(json!({ "resources": v.get("resources").cloned().unwrap_or(json!([])) })),
+            Err(_) => Ok(json!({ "resources": [] })),
+        },
         "resources/templates/list" => Ok(json!({ "resourceTemplates": [] })),
-        "prompts/list" => Ok(json!({ "prompts": [] })),
+        "resources/read" => {
+            let uri = m["params"]["uri"].as_str().unwrap_or("");
+            if !uri.starts_with("creatorz://") {
+                return rpc_error(id, -32602, "Unknown resource uri: use one from resources/list (creatorz://skill/<id>)");
+            }
+            match call(conn, tab, "__read_resource", json!({ "uri": uri })) {
+                Ok(v) => Ok(v),
+                Err(e) => Err((-32603, format!("Cannot read {uri}: {e}"))),
+            }
+        },
+        "prompts/list" => Ok(json!({ "prompts": prompts() })),
+        "prompts/get" => {
+            let name = m["params"]["name"].as_str().unwrap_or("");
+            let args = m["params"].get("arguments").cloned().unwrap_or(json!({}));
+            match prompt_messages(name, &args) {
+                Some((description, text)) => Ok(json!({
+                    "description": description,
+                    "messages": [{ "role": "user", "content": { "type": "text", "text": text } }]
+                })),
+                None => Err((-32602, format!("Unknown prompt: {name}"))),
+            }
+        },
         _ => Err((-32601, format!("Method not found: {method}"))),
     };
     let mut out = vec![match result {
@@ -145,6 +192,144 @@ fn handle(m: &Value, conn: &mut Option<Conn>, tab: &Option<String>) -> Vec<Value
     }];
     out.extend(extra);
     out
+}
+
+/// `CREATORZ_TOOLS=studio_info,studio_tree,...` narrows the toolset for one session (a focused
+/// sub-agent, a client with a small context). Unset means every tool.
+fn enabled_names() -> Option<Vec<String>> {
+    let raw = std::env::var("CREATORZ_TOOLS").ok()?;
+    let list: Vec<String> = raw.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+    (!list.is_empty()).then_some(list)
+}
+
+fn tool_enabled(name: &str) -> bool {
+    enabled_names().is_none_or(|list| list.iter().any(|n| n == name))
+}
+
+fn filter_tools(tools: Value) -> Value {
+    let Some(list) = enabled_names() else { return tools };
+    Value::Array(
+        tools
+            .as_array()
+            .map(|a| a.iter().filter(|t| t.get("name").and_then(Value::as_str).is_some_and(|n| list.iter().any(|x| x == n))).cloned().collect())
+            .unwrap_or_default(),
+    )
+}
+
+fn prompts() -> Value {
+    json!([
+        {
+            "name": "build-game",
+            "title": "Build a Roblox game from an idea",
+            "description": "Plan the complete game, then build systems, UI and content in the connected place.",
+            "arguments": [{ "name": "idea", "description": "The game idea, in one or two sentences", "required": true }]
+        },
+        {
+            "name": "design-ui",
+            "title": "Design an interface and build it",
+            "description": "Design the screen on the Designz artboard, then rebuild it in Studio with CreatorzUI.",
+            "arguments": [{ "name": "brief", "description": "The screen, its purpose and its style", "required": true }]
+        },
+        {
+            "name": "audit-place",
+            "title": "Audit and fix the open place",
+            "description": "Read the place, find what is broken, fix it and prove it with a play test.",
+            "arguments": [{ "name": "focus", "description": "Optional area: combat, UI, data, performance…", "required": false }]
+        },
+        {
+            "name": "asset-to-studio",
+            "title": "Send an asset into the place",
+            "description": "Make or pick an asset, send it to Studio, wire it and check it in a play test.",
+            "arguments": [{ "name": "asset", "description": "What to build and where it goes", "required": true }]
+        },
+        {
+            "name": "exact-image",
+            "title": "Render an exact image from code",
+            "description": "Build a Picturz scene spec (canvas, no SVG) and iterate until it is pixel-right.",
+            "arguments": [{ "name": "brief", "description": "What the image must show (thumbnail, icon, GUI mockup…)", "required": true }]
+        },
+        {
+            "name": "borrow-asset",
+            "title": "Borrow parts from another owned model",
+            "description": "Copy parts, regions, animations or sounds from another Library model into the current one.",
+            "arguments": [{ "name": "target", "description": "What to take and from which model", "required": true }]
+        },
+        {
+            "name": "skill-pack",
+            "title": "Import a custom skill pack",
+            "description": "Import a zip or folder of skills, list what landed, and read the new skills.",
+            "arguments": [{ "name": "source", "description": "Path to the .zip pack or the skills folder", "required": true }]
+        },
+        {
+            "name": "account-task",
+            "title": "Do something on the Roblox account",
+            "description": "Publish, upload, read data or change an experience through Open Cloud, with the user approving every change.",
+            "arguments": [{ "name": "task", "description": "The account task and the ids it involves", "required": true }]
+        }
+    ])
+}
+
+fn prompt_messages(name: &str, args: &Value) -> Option<(&'static str, String)> {
+    let arg = |k: &str| args.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+    match name {
+        "build-game" => Some((
+            "Build a complete Roblox game from an idea",
+            format!(
+                "Build this game in the place connected to Creatorz: {}\n\nRead creatorz://skill/creatorz-game-blueprint and creatorz://skill/creatorz-roblox-studio first. Start with studio_info and studio_tree, plan the systems, data, remotes, UI and progression, then build it end to end. Use CreatorzUI for every interface (studio_ui_kit), make the models, animations, effects and sounds it needs with the Creatorz tools, wire them in and test with studio_playtest and studio_screenshot. Do not stop at a grey prototype. Report what you built and what is left.",
+                arg("idea")
+            ),
+        )),
+        "design-ui" => Some((
+            "Design an interface and build it",
+            format!(
+                "Design this interface on the Designz artboard: {}\n\nRead creatorz://skill/creatorz-designz and creatorz://skill/creatorz-roblox-ui. Use designz_list, designz_block, designz_add/designz_update, gradients, effects and real Lucide icons; keep it 1280x720 with a clear hierarchy. Then export it (designz_export) and rebuild it in Studio with CreatorzUI, wrapped in a UIScale. Play test and screenshot before calling it done.",
+                arg("brief")
+            ),
+        )),
+        "audit-place" => Some((
+            "Audit and fix the open place",
+            format!(
+                "Audit the place connected to Creatorz{}, fix what is broken and prove the fixes.\n\nRead creatorz://skill/creatorz-quality-review and creatorz://skill/creatorz-roblox-scripting. Read the tree, every script and the output, list the real problems by severity, then fix them with the narrowest tool. Test with studio_playtest and look with studio_screenshot. Report each fix and its evidence.",
+                if arg("focus").is_empty() { String::new() } else { format!(" (focus: {})", arg("focus")) }
+            ),
+        )),
+        "asset-to-studio" => Some((
+            "Send an asset into the place",
+            format!(
+                "Get this asset into the place connected to Creatorz: {}\n\nRead creatorz://skill/creatorz-workflow and creatorz://skill/creatorz-roblox-export. Make or select the asset, render_views to judge it, send it with send_to_studio (clips are imported with studio_import_animation, never recreated), wire it with studio_write_script and check it in a play test.",
+                arg("asset")
+            ),
+        )),
+        "borrow-asset" => Some((
+            "Borrow elements from another owned model",
+            format!(
+                "Take elements from another model this user owns and put them in the current one: {}\n\nCall borrow_list on the source model first to see its parts/animations/sounds exactly, then borrow_from_project (kind part for a whole part with children, kind region for a voxel slice, kind animation for a clip, kind sound for a sound). Borrow the part BEFORE its animation so tracks map onto it. The source model is never modified. Report what landed and under what names.",
+                arg("target")
+            ),
+        )),
+        "exact-image" => Some((
+            "Render an exact image from a Picturz spec",
+            format!(
+                "Render this image exactly with Picturz: {}\n\nRead creatorz://skill/creatorz-picturz first. Call picturz_generate with a `spec` (background gradient/solid, eyebrow/title/subtitle with wrapping, shapes rect/circle/triangle/polygon/star/line/text/image; coordinates pixels or 0-1 fractions) and a preset (roblox-thumb, youtube-thumb, icon…). Look at the returned image, fix the spec, render again until it is pixel-right, then report the saved file. Only use picturz_forgegui (if a key is connected) when the image needs AI generation rather than exact code.",
+                arg("brief")
+            ),
+        )),
+        "skill-pack" => Some((
+            "Import a custom skill pack and read it",
+            format!(
+                "Import this skill pack into Creatorz: {}\n\nCall skills_import_pack with zip_path (a .zip) or folder (a local folder of skill subfolders with SKILL.md). Then skills_list_custom to see what installed, and skills_read on each new skill so you follow its workflow. Report the installed ids and anything that looked broken.",
+                arg("source")
+            ),
+        )),
+        "account-task" => Some((
+            "Do something on the Roblox account",
+            format!(
+                "Task on the user's Roblox account: {}\n\nCall account_status first. Use account_cloud with dry_run to show the exact request for anything destructive, then make the real call with the key the user connected. Read before writing, never invent ids, and report the status code and what actually changed. Data store writes need the old value kept.",
+                arg("task")
+            ),
+        )),
+        _ => None,
+    }
 }
 
 fn call(conn: &mut Option<Conn>, tab: &Option<String>, tool: &str, args: Value) -> Result<Value, String> {

@@ -80,3 +80,45 @@ clip (`studio_publish_animation`, the user confirms) and use the real `rbxasseti
 - [ ] Server plays gameplay animations, client plays cosmetics.
 - [ ] Markers used for hit/step events.
 - [ ] Tracks stopped on death/unequip.
+
+## Importing Creatorz clips, exactly
+
+When the user made an animation in Creatorz (Animatorz) and wants it in the game, the animation is
+**imported**, never re-created. Re-keying poses, tweening a rig or approximating the motion produces a
+different, worse clip and is a failed answer.
+
+1. **The clip exists in the project.** Read it first (`list_animations` / `get_animation`) or ask the
+   user to open the project that holds it. An empty clip has no keyframes and cannot be imported.
+2. **Import into a rig, not the void.** `studio_import_animation { target: "Workspace.Dragon" }`.
+   `target` is the rig Model (or any descendant); the plugin finds the `Animator` under it.
+3. **Bones must match.** A rig sent with `send_to_studio` already has Motor6Ds named after the
+   Creatorz parts. For an R15 or a custom rig, pass
+   `mapping: { "RightArm": "RightUpperArm", "LeftArm": "LeftUpperArm" }`. The result lists
+   `missingBones`: those poses move nothing until the names match. Different bone lengths retarget the
+   motion — the timing and poses are kept, the reach is not.
+4. **Check it plays.** `studio_run_luau` with
+   `return game.Workspace.Dragon:FindFirstChildWhichIsA("Animator")` then, in a play test, load and
+   play the returned id. `studio_import_animation` returns `clips[].animationId` (temporary, valid in
+   this Studio) and the `animator` path.
+5. **Wire it in code.** Keep the Animation in a folder (`ReplicatedStorage.Animations`) or the
+   AnimSaves folder the import created; load with `Animator:LoadAnimation`, cache the track, set
+   `Priority` and fade. Never `Humanoid:LoadAnimation`.
+6. **Publish for a published game.** Temporary ids work in this Studio only.
+   `studio_publish_animation` opens Roblox's upload window and the user confirms; the real
+   `rbxassetid://` then goes into the Animation. Publish every clip the game needs.
+
+### Troubleshooting
+- "has no Animator": add an `AnimationController` with an `Animator` under the rig, or send the rig
+  from Creatorz once.
+- "no Motor6D named …": fix the mapping, not the clip.
+- Clip plays but the model does not move: the rig is anchored (`HumanoidRootPart.Anchored`), or the
+  Motor6D `Part0`/`Part1` do not chain to the root.
+- Clip plays on the wrong character: `Animator` belongs to the Humanoid; load from
+  `character:FindFirstChildOfClass("Humanoid"):FindFirstChildOfClass("Animator")`.
+- Several clips blend badly: set priorities (`Idle` 0, `Walk` 1, `Action` 2) and fade 0.1-0.2 s.
+
+### Verification (do all three)
+- `studio_output`: no errors when the clip loads.
+- `studio_playtest` with `client_code` that plays the clip and prints `track.Length` and
+  `track.IsPlaying`.
+- `studio_screenshot` during the test at a pose extreme; compare with the Creatorz render.

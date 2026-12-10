@@ -88,7 +88,7 @@ export function ProviderLogo({ p, size = 32, className, plain }: { p?: CatalogPr
 export function AgentLogo({ agent, size = 28, className }: { agent: AgentChoice; size?: number; className?: string }) {
   useCatalog((s) => s.status);
   if (agent.kind === "api") return <ProviderLogo p={getProvider(agent.provider)} size={size} className={className} />;
-  const p = getProvider(agent.kind === "claude" ? "anthropic" : "openai");
+  const p = getProvider(agent.kind === "claude" ? "anthropic" : agent.kind === "codex" ? "openai" : "opencode");
   if (p) return <ProviderLogo p={p} size={size} className={className} />;
   return (
     <div style={{ width: size, height: size, borderRadius: size * 0.28 }} className={cn("grid place-items-center bg-white/[0.06]", className)}>

@@ -25,6 +25,8 @@ export interface OpenAIRuntimeOptions {
   route?: string;
   contextWindow?: number;
   maxTurns?: number;
+  /** Extra top-level fields sent with every request (Freebuff's codebuff_metadata). */
+  extraBody?: Record<string, unknown>;
 }
 
 export interface ApiRuntimeEffects {
@@ -120,6 +122,7 @@ async function runResponses(o: OpenAIRuntimeOptions, effects: ApiRuntimeEffects)
       model: o.model, instructions: o.system, input, tools, tool_choice: "auto", parallel_tool_calls: false,
       store: false, include: ["reasoning.encrypted_content"],
       ...(withSummary ? { reasoning: { summary: "auto" } } : {}),
+      ...o.extraBody,
     });
     let response: Item;
     try {
@@ -194,6 +197,7 @@ async function runChat(o: OpenAIRuntimeOptions, effects: ApiRuntimeEffects) {
     const response = await request(`${o.baseUrl.replace(/\/+$/, "")}/chat/completions`, {
       model: o.model, messages, tools, tool_choice: "auto",
       ...(o.route ? { provider: { only: [o.route], allow_fallbacks: false } } : {}),
+      ...o.extraBody,
     }, o, effects);
     if (!Array.isArray(response.choices) || !response.choices.length) throw new Error("Empty response from the model.");
     const choice = record(response.choices[0]);

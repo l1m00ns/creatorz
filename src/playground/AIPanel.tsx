@@ -31,6 +31,7 @@ import {
   MessageCircleQuestion,
   Puzzle,
   Shapes,
+  ScanSearch,
   Square,
   SquarePen,
   Terminal,
@@ -41,16 +42,21 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   Trash2,
+  FolderHeart,
+  History as RewindIcon,
+  X as XIcon,
 } from "lucide-react";
 import type { ActivityItem, ProjectDoc, Question } from "../store/doc";
 import { useApp } from "../store/app";
 import { useEditor } from "../store/editor";
 import { useHistory } from "../store/history";
-import { startGeneration, cancelGeneration } from "../agent/runner";
+import { analyzeAsset, startGeneration, cancelGeneration } from "../agent/runner";
 import { enhancePrompt, missingDimensions } from "../agent/enhance";
 import { useAnnotations } from "../store/annotations";
 import { MENTIONS } from "../agent/mentions";
-import type { ReferenceImage } from "../agent/prompts";
+import type { AttachedFile, ReferenceImage } from "../agent/prompts";
+import { IMPORT_FILE_ACCEPT, IMPORT_FILE_EXTENSIONS, fileExtension, inspectImportFile, registerAttachment } from "../engine/importFile";
+import { bytesToBase64 } from "../core/png";
 import { estimatePrompt } from "../store/quota";
 import { getProvider } from "../providers/catalog";
 import { toast } from "sonner";
@@ -82,6 +88,7 @@ const CAT_ICON: Record<string, typeof Box> = {
   parts: Bone,
   animate: Clapperboard,
   project: Flag,
+  library: FolderHeart,
   export: Download,
 };
 
@@ -593,11 +600,49 @@ function QuestionsCard({ doc, item }: { doc: ProjectDoc; item: QuestionsItem }) 
 }
 
 // ------------------------------------------------------------------ messages
-const Message = memo(function Message({ item, doc }: { item: ActivityItem; doc: ProjectDoc }) {
+function RewindButton({ doc, item }: { doc: ProjectDoc; item: ActivityItem }) {
+  const [confirming, setConfirming] = useState(false);
+  const running = doc.gen.status === "running";
+  if (confirming) {
+    return (
+      <div className="flex items-center gap-1.5 rounded-lg bg-err/10 px-2 py-1 text-[11px] text-err shadow-[inset_0_0_0_1px_rgba(251,113,133,0.3)]">
+        <button
+          className="font-medium hover:underline"
+          onClick={() => {
+            const n = doc.rewindTo(item.id);
+            setConfirming(false);
+            toast.success("Conversation rewound", { description: `${n} message(s) removed. The model, undo history and Studio were NOT touched.` });
+            void useHistory.getState().save(doc);
+          }}
+        >
+          Rewind here (chat only)
+        </button>
+        <button className="text-fg-3 hover:text-fg" onClick={() => setConfirming(false)} aria-label="Cancel rewind">
+          <XIcon className="size-3" />
+        </button>
+      </div>
+    );
+  }
+  return (
+    <Tip content={running ? "Stop the generation to rewind" : "Rewind the conversation to this message (chat only — model & Studio untouched)"}>
+      <button
+        disabled={running}
+        onClick={() => setConfirming(true)}
+        className="grid size-6 place-items-center rounded-md text-fg-4 opacity-0 transition-opacity hover:bg-white/[0.07] hover:text-fg disabled:cursor-not-allowed group-hover/msg:opacity-100"
+        aria-label="Rewind conversation to this message"
+      >
+        <RewindIcon className="size-3.5" />
+      </button>
+    </Tip>
+  );
+}
+
+const Message = memo(function Message({ item, doc, canRewind }: { item: ActivityItem; doc: ProjectDoc; canRewind?: boolean }) {
   switch (item.kind) {
     case "user":
       return (
-        <div className="ml-10 flex justify-end">
+        <div className="group/msg ml-10 flex items-start justify-end gap-1.5">
+          {canRewind && <RewindButton doc={doc} item={item} />}
           <div className="origin-bottom-right rounded-[18px] rounded-br-md bg-white/[0.075] px-3.5 py-2.5 text-[12.75px] leading-relaxed text-fg shadow-[inset_0_0_0_1px_rgba(255,255,255,0.06)]">
             <span className="selectable whitespace-pre-wrap">{item.text}</span>
           </div>
@@ -605,10 +650,17 @@ const Message = memo(function Message({ item, doc }: { item: ActivityItem; doc: 
       );
     case "assistant":
       return (
-        <div className="flex gap-2.5">
+        <div className="group/msg flex gap-2.5">
           <LogoMark className="mt-0.5 size-5 shrink-0" />
-          <div className="prose-cz compact selectable min-w-0 flex-1">
-            <Markdown remarkPlugins={[remarkGfm]}>{item.text}</Markdown>
+          <div className="min-w-0 flex-1">
+            <div className="prose-cz compact selectable">
+              <Markdown remarkPlugins={[remarkGfm]}>{item.text}</Markdown>
+            </div>
+            {canRewind && (
+              <div className="mt-1 flex">
+                <RewindButton doc={doc} item={item} />
+              </div>
+            )}
           </div>
         </div>
       );
@@ -814,6 +866,7 @@ export function AIPanel({ doc }: { doc: ProjectDoc }) {
   const newChat = useHistory((s) => s.newChat);
   const [prompt, setPrompt] = useState("");
   const [refs, setRefs] = useState<ReferenceImage[]>([]);
+  const [files, setFiles] = useState<AttachedFile[]>([]);
   const fileRef = useRef<HTMLInputElement>(null);
   const [lightbox, setLightbox] = useState<string | null>(null);
   const [expandAll, setExpandAll] = useState(false);
@@ -847,14 +900,44 @@ export function AIPanel({ doc }: { doc: ProjectDoc }) {
 
   const submit = () => {
     let p = prompt.trim();
-    if ((!p && !refs.length) || running) return;
-    if (!p) p = "Clone the attached reference images exactly, in the style chosen for this project.";
+    if ((!p && !refs.length && !files.length) || running) return;
+    if (!p) p = files.length && !refs.length ? `Import the attached file${files.length > 1 ? "s" : ""} into Roblox Studio (${files.map((f) => f.name).join(", ")}).` : "Clone the attached reference images exactly, in the style chosen for this project.";
     if (settings.prompt.autoEnhance) p = enhancePrompt(p, { style: settings.prompt.style, mode: assetMode, studio, size: gen.size, animate: gen.animate }).text;
     const images = refs;
+    const attachedFiles = files;
     setPrompt("");
     setRefs([]);
+    setFiles([]);
     stick.current = true;
-    void startGeneration(doc, { prompt: p, mode, size: gen.size, animate: gen.animate, review: gen.autoReview, askQuestions: gen.askQuestions, images }).catch(() => undefined);
+    void startGeneration(doc, { prompt: p, mode, size: gen.size, animate: gen.animate, review: gen.autoReview, askQuestions: gen.askQuestions, images, files: attachedFiles }).catch(() => undefined);
+  };
+
+  /** Model files (rbxm, glb…) become attachments: read now for the summary, importable later by name. */
+  const addFiles = async (list: File[]) => {
+    const room = Math.max(0, 3 - files.length);
+    if (room === 0) return toast.error("3 file attachments maximum", { description: "Remove one to add another." });
+    const next: AttachedFile[] = [];
+    for (const f of list.slice(0, room)) {
+      if (f.size > 20 * 1024 * 1024) {
+        toast.error(`${f.name} is over 20 MB`);
+        continue;
+      }
+      try {
+        const bytes = new Uint8Array(await f.arrayBuffer());
+        const data = bytesToBase64(bytes);
+        registerAttachment(f.name, data);
+        const info = await inspectImportFile(f.name, bytes);
+        next.push({ name: f.name, data, summary: info.summary, notes: info.notes });
+      } catch {
+        toast.error(`Could not read ${f.name}`);
+      }
+    }
+    if (next.length) {
+      setFiles((prev) => [...prev, ...next].slice(0, 3));
+      toast.success(`${next.length} file${next.length > 1 ? "s" : ""} read`, {
+        description: next.map((f) => f.name).join(", ") + " — the agent sees their contents and can import them into Studio.",
+      });
+    }
   };
 
   const addRefs = async (files: FileList | File[] | null) => {
@@ -877,6 +960,17 @@ export function AIPanel({ doc }: { doc: ProjectDoc }) {
       }
     }
     if (next.length) setRefs((prev) => [...prev, ...next].slice(0, 4));
+  };
+
+  /** Split dropped/pasted/picked files: model files go to the agent (read + imported into Studio), images become references. */
+  const addDropped = (list: FileList | File[] | null) => {
+    const all = Array.from(list ?? []);
+    if (!all.length) return;
+    const model = all.filter((f) => IMPORT_FILE_EXTENSIONS.includes(fileExtension(f.name) as (typeof IMPORT_FILE_EXTENSIONS)[number]));
+    const imgs = all.filter((f) => f.type.startsWith("image/"));
+    if (model.length) void addFiles(model);
+    if (imgs.length) void addRefs(imgs);
+    if (!model.length && !imgs.length) toast.error("Unsupported file", { description: `Expected an image or one of: ${IMPORT_FILE_EXTENSIONS.join(", ")}` });
   };
 
   const mentionList = useMemo(
@@ -935,6 +1029,13 @@ export function AIPanel({ doc }: { doc: ProjectDoc }) {
                       : `${MODE_LABEL[assetMode]} asset`}
           </div>
         </div>
+        {!running && !empty && (
+          <Tip content="Quick analysis: verdict, flaws and the 3 best fixes">
+            <button onClick={() => void analyzeAsset(doc)} className="grid size-7 place-items-center rounded-lg text-fg-3 hover:bg-white/[0.06] hover:text-fg" aria-label="Analyze asset">
+              <ScanSearch className="size-4" />
+            </button>
+          </Tip>
+        )}
         <Tip content={expandAll ? "Collapse finished steps" : "Expand every step"}>
           <button onClick={() => setExpandAll(!expandAll)} className={cn("grid size-7 place-items-center rounded-lg transition-colors", expandAll ? "bg-white/[0.08] text-fg" : "text-fg-3 hover:bg-white/[0.06] hover:text-fg")} aria-label="Toggle steps">
             {expandAll ? <ChevronsDownUp className="size-4" /> : <ChevronsUpDown className="size-4" />}
@@ -989,7 +1090,7 @@ export function AIPanel({ doc }: { doc: ProjectDoc }) {
               {b.type === "steps" ? (
                 <StepGroup items={b.items} live={running && i === blocks.length - 1} expandAll={expandAll} onImage={setLightbox} />
               ) : (
-                <Message item={b.item} doc={doc} />
+                <Message item={b.item} doc={doc} canRewind={doc.activity[doc.activity.length - 1]?.id !== b.item.id} />
               )}
             </motion.div>
           ))}
@@ -1038,17 +1139,17 @@ export function AIPanel({ doc }: { doc: ProjectDoc }) {
           }}
           onDrop={(e) => {
             e.preventDefault();
-            void addRefs(e.dataTransfer.files);
+            addDropped(e.dataTransfer.files);
           }}
         >
           <input
             ref={fileRef}
             type="file"
-            accept="image/*"
+            accept={`image/*,${IMPORT_FILE_ACCEPT}`}
             multiple
             className="hidden"
             onChange={(e) => {
-              void addRefs(e.target.files);
+              addDropped(e.target.files);
               e.target.value = "";
             }}
           />
@@ -1095,6 +1196,24 @@ export function AIPanel({ doc }: { doc: ProjectDoc }) {
               ))}
             </div>
           )}
+          {files.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 px-2 pt-2">
+              {files.map((f, i) => (
+                <div key={`${f.name}-${i}`} title={f.summary} className="group flex max-w-full items-center gap-1.5 rounded-md bg-accent/10 py-1 pl-2 pr-1 shadow-[inset_0_0_0_1px_rgba(255,255,255,0.08)]">
+                  <Box className="size-3.5 shrink-0 text-accent" />
+                  <span className="max-w-[220px] truncate text-[11px] font-medium text-fg" title={f.name}>{f.name}</span>
+                  <span className="shrink-0 font-mono text-[9px] uppercase tracking-wide text-fg-4">{fileExtension(f.name)}</span>
+                  <button
+                    onClick={() => setFiles((prev) => prev.filter((_, j) => j !== i))}
+                    className="grid size-4 shrink-0 place-items-center rounded text-fg-4 opacity-0 transition-opacity hover:bg-white/10 hover:text-err group-hover:opacity-100"
+                    aria-label={`Remove ${f.name}`}
+                  >
+                    <X className="size-2.5" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
           {refs.length > 0 && (
             <div className="flex flex-wrap gap-1.5 px-2 pt-2">
               {refs.map((r, i) => (
@@ -1117,10 +1236,10 @@ export function AIPanel({ doc }: { doc: ProjectDoc }) {
             onChange={(e) => onPromptChange(e.target.value)}
             onBlur={() => setTimeout(() => setMentionAt(null), 120)}
             onPaste={(e) => {
-              const files = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith("image/"));
-              if (files.length) {
+              const picked = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith("image/") || IMPORT_FILE_EXTENSIONS.includes(fileExtension(f.name) as (typeof IMPORT_FILE_EXTENSIONS)[number]));
+              if (picked.length) {
                 e.preventDefault();
-                void addRefs(files);
+                addDropped(picked);
               }
             }}
             onKeyDown={(e) => {
@@ -1151,12 +1270,12 @@ export function AIPanel({ doc }: { doc: ProjectDoc }) {
             className="bg-transparent px-3 pt-2.5 shadow-none hover:shadow-none focus:bg-transparent focus:shadow-none"
           />
           <div className="flex items-center gap-1 px-1.5 pb-1.5">
-            <Tip content="Attach reference images · the agent clones their layout, style and colours">
+            <Tip content="Attach images or model files (.rbxm, .rbxmx, .glb…) · the agent reads them and imports files into Studio">
               <button
                 onClick={() => fileRef.current?.click()}
                 disabled={running}
-                className={cn("grid size-7 place-items-center rounded-lg transition-colors disabled:opacity-40", refs.length ? "bg-white/[0.09] text-fg" : "text-fg-4 hover:bg-white/[0.06] hover:text-fg")}
-                aria-label="Attach reference images"
+                className={cn("grid size-7 place-items-center rounded-lg transition-colors disabled:opacity-40", refs.length || files.length ? "bg-white/[0.09] text-fg" : "text-fg-4 hover:bg-white/[0.06] hover:text-fg")}
+                aria-label="Attach images or model files"
               >
                 <ImagePlus className="size-3.5" />
               </button>
@@ -1253,14 +1372,14 @@ export function AIPanel({ doc }: { doc: ProjectDoc }) {
                   <Tip content={mode === "create" ? "Generate" : "Apply changes"} shortcut="↵">
                     <motion.button
                       whileTap={{ scale: 0.88 }}
-                      whileHover={{ scale: prompt.trim() ? 1.06 : 1 }}
+                      whileHover={{ scale: prompt.trim() || refs.length || files.length ? 1.06 : 1 }}
                       transition={spring}
                       onClick={submit}
-                      disabled={!prompt.trim()}
+                      disabled={!prompt.trim() && !refs.length && !files.length}
                       className="grid size-8 place-items-center rounded-md bg-fg text-bg transition-colors hover:bg-white disabled:opacity-25"
                       aria-label="Send"
                     >
-                      <motion.span animate={{ y: prompt.trim() ? 0 : 1 }} className="grid place-items-center">
+                      <motion.span animate={{ y: prompt.trim() || refs.length || files.length ? 0 : 1 }} className="grid place-items-center">
                         <ArrowUp className="size-4" />
                       </motion.span>
                     </motion.button>
