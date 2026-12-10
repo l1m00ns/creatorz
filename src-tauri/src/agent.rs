@@ -226,9 +226,26 @@ pub async fn agent_start(
     // executable
     let program: PathBuf = match req.executable.as_ref().filter(|s| !s.trim().is_empty()) {
         Some(p) => PathBuf::from(p.trim()),
-        None => providers::find_exe(&req.provider)
-            .ok_or_else(|| format!("{} was not found on this computer. Install it or set its path in Settings.", req.provider))?,
+        None => {
+            if req.provider == "opencode" {
+                providers::opencode_launch_path()
+            } else {
+                providers::find_exe(&req.provider)
+            }
+            .ok_or_else(|| format!("{} was not found on this computer. Install it or set its path in Settings.", req.provider))?
+        }
     };
+    // OpenCode: a wrong-version binary (v1 CLI next to a v2, or the Electron
+    // desktop app) rejects Creatorz's flags with a help dump + exit 1. When no
+    // explicit path is configured, prefer the probed v2 (see providers.rs).
+    let prefer_v2 = req.provider == "opencode" && !matches!(req.executable.as_ref(), Some(p) if !p.trim().is_empty());
+    let program: PathBuf = if prefer_v2 {
+        providers::opencode_launch_path().unwrap_or(program)
+    } else {
+        program
+    };
+    // The user's stored `opencode.json` may be stale; `agent_name` pins the Creatorz bridge.
+    let _ = &program;
 
     let mut args: Vec<String> = vec![];
     match req.provider.as_str() {
@@ -327,10 +344,26 @@ pub async fn agent_start(
             args.push("-".into());
         }
         "opencode" => {
-            // `run` is OpenCode's headless mode; the prompt goes through stdin.
-            args.extend(["run", "--format", "json", "--auto"].iter().map(|s| s.to_string()));
+            // `run` is OpenCode's headless mode; prompt goes through stdin.
+            args.extend(["run", "--format", "json"].iter().map(|s| s.to_string()));
+            // v2 accepts `--auto`; v1 rejects it (help + exit 1). Only send it
+            // when the binary is known v2. Creatorz pins approvals off anyway.
+            let is_v2 = if prefer_v2 {
+                true
+            } else {
+                providers::opencode_is_v2(&program)
+            };
+            if is_v2 {
+                args.push("--auto".into());
+            }
             if let Some(m) = req.model.as_ref().filter(|s| !s.trim().is_empty()) {
-                args.extend(["--model".into(), m.trim().into()]);
+                // v1 also rejects a bare model; pass through only provider/model.
+                if !m.contains('/') && is_v2 {
+                    // skip invalid model refs; let OpenCode use its default
+                    args.extend(["--model".into(), format!("opencode/{}", m.trim())]);
+                } else {
+                    args.extend(["--model".into(), m.trim().into()]);
+                }
             }
             if let Some(session) = req.resume_session.as_ref().filter(|s| !s.trim().is_empty()) {
                 args.extend(["--session".into(), session.trim().into()]);

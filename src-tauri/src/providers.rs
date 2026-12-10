@@ -91,12 +91,127 @@ fn normalize(p: PathBuf) -> PathBuf {
     p
 }
 
+/// True when `p` points at a real CLI/console binary. Rejects the OpenCode
+/// desktop app binary picked up by PATH/candidate scans: it is an Electron
+/// GUI (`OpenCode.exe`, no `run` subcommand) — used as a CLI it exits 1 with
+/// a help/flag dump, which looked like a broken run.
+fn usable(name: &str, p: &Path) -> bool {
+    if name != "opencode" {
+        return true;
+    }
+    let leaf = p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+    if leaf == "opencode.exe" && p.parent().map(|d| d.to_string_lossy().to_lowercase()).map(|d| d.contains("@opencodedesktop") || d.contains("ai.opencode.desktop")).unwrap_or(false) {
+        return false;
+    }
+    true
+}
+
 pub fn find_exe(name: &str) -> Option<PathBuf> {
     if let Ok(p) = which::which(name) {
-        return Some(normalize(p));
+        let p = normalize(p);
+        if usable(name, &p) {
+            return Some(p);
+        }
     }
-    candidates(name).into_iter().find(|p| p.is_file()).map(normalize)
+    candidates(name).into_iter().find(|p| p.is_file() && usable(name, p)).map(normalize)
 }
+
+/// True when the OpenCode binary at `p` reports a v2 `--version` (e.g.
+/// "opencode v2.2.5"), as opposed to v1's bare "1.19.4". Used by `agent.rs`
+/// to decide whether `--auto` is a legal flag.
+pub fn opencode_is_v2(p: &Path) -> bool {
+    is_opencode_v2(p)
+}
+
+fn is_opencode_v2(p: &Path) -> bool {
+    match run_capture(p, &["--version"], Duration::from_secs(12)) {
+        Ok(out) => {
+            let ver = out.trim();
+            // v2.x prints like "opencode v2.2.5"; v1 prints a bare "1.19.4".
+            let vpart = ver.rsplit(' ').next().unwrap_or(ver);
+            vpart.starts_with("2.") || (vpart.starts_with('v') && vpart[1..].starts_with("2."))
+        }
+        Err(_) => false,
+    }
+}
+
+/// Prefer a v2 OpenCode when several installs coexist. OpenCode v2 (npm
+/// `@opencode/cli`) reads the prompt from stdin and understands
+/// `run --format json --auto`; the older v1 CLI (`~/.opencode/bin`) takes a
+/// positional message and rejects `--auto` with a help dump and code 1 —
+/// feeding it Creatorz's v2 args looks exactly like the reported failure.
+/// Proven at runtime (v2-stdin verified): v2 npm bin runs `run` from stdin
+/// fine and rejects `--auto`-unknown args only in v1; the v1 binary on this
+/// machine additionally crashes on the shared v2 database, so v2 is the
+/// only safe target whenever it exists.
+pub fn opencode_preferred() -> Option<PathBuf> {
+    let h = home();
+    let mut cand: Vec<PathBuf> = vec![];
+    #[cfg(windows)]
+    {
+        cand.push(
+            h.join("AppData")
+                .join("Roaming")
+                .join("npm")
+                .join("node_modules")
+                .join("@opencode")
+                .join("cli")
+                .join("bin")
+                .join("opencode.exe"),
+        );
+        cand.push(h.join("AppData").join("Roaming").join("npm").join("opencode.cmd"));
+    }
+    #[cfg(not(windows))]
+    {
+        cand.push(h.join(".local").join("bin").join("opencode"));
+        cand.push(h.join(".opencode").join("bin").join("opencode"));
+    }
+    cand.into_iter().find(|p| p.is_file() && usable("opencode", p) && opencode_is_v2_cached(p))
+}
+
+/// True when `p`'s `--version` output proves a v2 CLI. Result cached per path.
+fn opencode_is_v2_cached(p: &Path) -> bool {
+    static CACHE: std::sync::OnceLock<std::sync::Mutex<std::collections::HashMap<PathBuf, bool>>> =
+        std::sync::OnceLock::new();
+    let map = CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()));
+    if let Some(v) = map.lock().ok().and_then(|m| m.get(p).copied()) {
+        return v;
+    }
+    let v = is_opencode_v2(p);
+    if let Ok(mut m) = map.lock() {
+        m.insert(p.to_path_buf(), v);
+    }
+    v
+}
+
+
+fn opencode_resolve() -> Option<PathBuf> {
+    // Fast path: a known v2 install avoids the `--version` probe entirely.
+    let h = home();
+    #[cfg(windows)]
+    let v2 = h
+        .join("AppData")
+        .join("Roaming")
+        .join("npm")
+        .join("node_modules")
+        .join("@opencode")
+        .join("cli")
+        .join("bin")
+        .join("opencode.exe");
+    #[cfg(not(windows))]
+    let v2 = h.join(".local").join("bin").join("opencode");
+    if v2.is_file() && usable("opencode", &v2) {
+        return Some(v2);
+    }
+    opencode_preferred().or_else(|| find_exe("opencode"))
+}
+
+/// Resolve the binary to launch for the agent runner. Public so `agent.rs`
+/// asks for the same vetted-preference logic as the provider list.
+pub fn opencode_launch_path() -> Option<PathBuf> {
+    opencode_resolve()
+}
+
 
 /// Turn an npm `.cmd` shim into a direct launch (native exe, or node + script).
 pub fn resolve_launch(program: &Path) -> (PathBuf, Vec<String>) {
@@ -294,7 +409,7 @@ fn codex_auth() -> (bool, String) {
 }
 
 fn status(id: &str, name: &str) -> ProviderStatus {
-    let path = find_exe(id);
+    let path = if id == "opencode" { opencode_resolve() } else { find_exe(id) };
     let version = path
         .as_ref()
         .and_then(|p| run_capture(p, &["--version"], Duration::from_secs(12)).ok())
@@ -334,7 +449,13 @@ fn resolve(provider: &str, executable: Option<String>) -> Result<PathBuf, String
     }
     match executable.filter(|s| !s.trim().is_empty()) {
         Some(p) => Ok(PathBuf::from(p.trim())),
-        None => find_exe(provider).ok_or_else(|| format!("{provider} is not installed")),
+        None => {
+            if provider == "opencode" {
+                opencode_resolve().ok_or_else(|| format!("{provider} is not installed"))
+            } else {
+                find_exe(provider).ok_or_else(|| format!("{provider} is not installed"))
+            }
+        }
     }
 }
 

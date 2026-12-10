@@ -336,13 +336,18 @@ export async function initAgentEvents() {
       st.finished = true;
       cliRuns.delete(ev.runId);
       const tail = st.stderr.filter((l) => l.trim()).slice(-6).join("\n");
+      const looks_like_usage_help = /^(\.\.|--|opencode \[|Usage:|Options:)/.test(st.stderr.filter((l) => l.trim())[0] ?? "") ||
+        st.stderr.some((l) => /^--(help|version|wizard|completions|log-level|print-logs)/.test(l.trim()));
+      const hint = looks_like_usage_help
+        ? "\n\nThe OpenCode binary rejected the run flags — that usually means an old v1 CLI (or the desktop app) was launched instead of OpenCode v2. Creatorz picks the v2 install automatically now; if it persists, set the OpenCode path in Settings to the npm v2 binary (`%APPDATA%\\npm\\node_modules\\@opencode\\cli\\bin\\opencode.exe`)."
+        : "";
       if (ev.code === 0 && !st.lastError && st.resultSeen) finish(doc, "done");
       else if (st.retry) {
         const retry = st.retry;
         st.retry = undefined;
-        const reason = `${CLI_NAMES[st.provider]} exited with code ${ev.code ?? "?"}${st.lastError ? ` (${st.lastError})` : ""}${tail ? `\n${tail}` : ""}`;
+        const reason = `${CLI_NAMES[st.provider]} exited with code ${ev.code ?? "?"}${st.lastError ? ` (${st.lastError})` : ""}${tail ? `\n${tail}` : ""}${hint}`;
         void retry().catch(() => finish(doc, "error", reason));
-      } else finish(doc, "error", `${CLI_NAMES[st.provider]} exited with code ${ev.code ?? "?"}${st.lastError ? ` (${st.lastError})` : ""}${tail ? `\n${tail}` : ""}`);
+      } else finish(doc, "error", `${CLI_NAMES[st.provider]} exited with code ${ev.code ?? "?"}${st.lastError ? ` (${st.lastError})` : ""}${tail ? `\n${tail}` : ""}${hint}`);
     }
   });
 }
