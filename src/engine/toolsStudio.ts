@@ -186,14 +186,34 @@ export const STUDIO_TOOLS: ToolDef[] = [
     },
     summarize: (a: any) => String(a.code ?? "").split("\n")[0].slice(0, 60),
   },
-  rpcTool(
-    "studio_playtest",
-    "Play test",
-    "Run the game and wait for the end. mode play spawns a character, run is server only. `server_code` and `client_code` run inside the test, as a way to act and to measure: spawn things, fire remotes, read values, print results. The test ends by itself after `duration`. Returns server logs and the result of server_code; every log also lands in studio_output, with its source. Use it after every script you write.",
-    "playtest",
-    obj({ mode: en(["play", "run"], "Default play"), duration: num("Seconds, 1-300 (default 10)"), server_code: str("Luau run on the server once the test starts"), client_code: str("Luau run on the client") }),
-    { timeout: 400_000, summarize: (a) => `${a.mode ?? "play"} ${a.duration ?? 10}s` },
-  ),
+  {
+    name: "studio_playtest",
+    title: "Play test",
+    category: "studio",
+    mutates: true,
+    description: "Run the game and wait for the end. mode play spawns a character, run is server only. `server_code` and `client_code` run inside the test, as a way to act and to measure: spawn things, fire remotes, read values, print results. `duration` is a MAXIMUM (1-300 s, default 10): the test ends by itself after that long unless you stop it early with studio_stop_playtest. Prefer short durations and end them with your probe; never ask for 300 s just in case. Returns server logs and the result of server_code; every log also lands in studio_output, with its source. Use it after every script you write.",
+    schema: obj({ mode: en(["play", "run"], "Default play"), duration: num("Maximum seconds, 1-300 (default 10). Stop early with studio_stop_playtest."), server_code: str("Luau run on the server once the test starts"), client_code: str("Luau run on the client") }),
+    run: async (a) => {
+      await needConnection();
+      const duration = Math.min(300, Math.max(1, Number(a.duration ?? 10) || 10));
+      // Wait for the test plus the time to start/stop it; never less than the duration itself.
+      return pretty(await studioRpc("playtest", { ...(a ?? {}), duration }, duration * 1000 + 120_000));
+    },
+    summarize: (a: any) => `${a.mode ?? "play"} ${a.duration ?? 10}s`,
+  },
+  {
+    name: "studio_stop_playtest",
+    title: "Stop play test",
+    category: "studio",
+    mutates: false,
+    description: "End the running play test NOW instead of waiting out its duration. The test's server copy polls the flag and ends the test within a couple of seconds. Call this when the probe has answered, when the test is stuck, or when you asked for too long a duration. The playtest call then returns with whatever logs were captured.",
+    schema: obj({}),
+    run: async () => {
+      if (!isTauri) throw new Error("Needs the desktop app.");
+      return pretty(await ipc.studioStopTest());
+    },
+    summarize: () => "stop",
+  },
   {
     name: "studio_output",
     title: "Studio output",

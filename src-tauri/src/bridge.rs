@@ -35,19 +35,29 @@ fn validate_rpc(parsed: &Value) -> Result<(&str, Value, Value), String> {
     Ok((tool, tab, args))
 }
 
+/// How long the bridge waits for the webview to answer one tool call before giving up.
+///
+/// This MUST outlast every timeout in the webview itself: the TS side waits up to 5 min for a Studio
+/// result (`RESULT_TIMEOUT`), 400 s for a play test, 600 s for ForgeGUI / vault work and 290 s for
+/// `studio_run_luau`. The bridge used to answer 504 at 120 s while the job was still running happily
+/// in the webview — the MCP client then retried, re-executing changes mid-run (the infamous "bridge
+/// cuts in the middle of the run"). Every entry here is the TS budget plus a healthy margin, and the
+/// default is generous on purpose: a slow answer is recoverable, a premature 504 is not.
 pub fn tool_timeout(tool: &str) -> Duration {
     Duration::from_secs(match tool {
-        "__list_tools" | "__status" => 10,
-        "render_views" | "export_asset" | "batch" | "auto_rig" | "set_joints" | "bind_skin" | "send_to_studio" | "studio_run_luau" | "studio_create" | "studio_insert_asset" => 300,
-        // ForgeGUI generations and skill-pack imports can take a couple of minutes
-        "picturz_forgegui" | "skills_import_pack" => 600,
+        "__list_tools" | "__status" => 30,
+        "render_views" | "export_asset" | "batch" | "auto_rig" | "set_joints" | "bind_skin" => 600,
+        // Studio jobs: TS waits RESULT_TIMEOUT (300 s) for the result, run_luau up to 290 s
+        "send_to_studio" | "studio_run_luau" | "studio_create" | "studio_insert_asset" | "studio_import_animation" | "studio_import_file" => 600,
+        // ForgeGUI generations and skill-pack imports poll for minutes
+        "picturz_forgegui" | "skills_import_pack" => 900,
         // the vault download streams progress in the app while it runs
         "vault_status" => 4200,
-        // a play test lasts as long as the agent asked
-        "studio_playtest" => 420,
+        // a play test lasts as long as the agent asked (max 300 s in Studio) + stop overhead
+        "studio_playtest" => 600,
         // waits for the user to answer the questionnaire in the app
         "ask_user" => 3600,
-        _ => 120,
+        _ => 600,
     })
 }
 

@@ -371,6 +371,11 @@ fn call(conn: &mut Option<Conn>, tab: &Option<String>, tool: &str, args: Value) 
             }
             Err(e) => {
                 *conn = None;
+                // A timeout is NOT a lost call: the app may still be executing (bridge.rs gives each
+                // tool a budget that outlasts the webview). Retrying would re-execute the change.
+                if is_timeout(&e) {
+                    return Err(format!("Creatorz tool timed out after {} s without answering. The call may still be running in the app; inspect get_scene before retrying anything.", crate::bridge::tool_timeout(tool).as_secs() + 10));
+                }
                 if attempt == 0 && retry_safe(tool) {
                     continue;
                 }
@@ -379,6 +384,12 @@ fn call(conn: &mut Option<Conn>, tab: &Option<String>, tool: &str, args: Value) 
         }
     }
     Err("Cannot reach the Creatorz app".into())
+}
+
+fn is_timeout(e: &ureq::Error) -> bool {
+    // ureq has no dedicated timeout variant in this version: its Display says "timed out" (the
+    // global timeout fires when the whole request exceeds the bridge budget).
+    format!("{e}").to_lowercase().contains("timed out")
 }
 
 fn retry_safe(tool: &str) -> bool {

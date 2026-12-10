@@ -31,6 +31,8 @@ interface StudioLinkState {
   refresh: () => Promise<void>;
   newCode: () => Promise<void>;
   disconnect: () => Promise<void>;
+  /** Ask the running play test to end now instead of waiting out its duration. */
+  stopTest: () => Promise<void>;
   clearLogs: () => void;
   clearActivity: () => void;
 }
@@ -58,6 +60,11 @@ export const useStudioLink = create<StudioLinkState>((set) => ({
   disconnect: async () => {
     if (!isTauri) return;
     set({ status: await ipc.studioDisconnect() });
+  },
+  stopTest: async () => {
+    if (!isTauri) return;
+    await ipc.studioStopTest();
+    await useStudioLink.getState().refresh();
   },
   clearLogs: () => set({ logs: [] }),
   clearActivity: () => set((s) => ({ activity: s.activity.filter((a) => a.state === "run") })),

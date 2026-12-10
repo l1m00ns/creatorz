@@ -78,7 +78,7 @@ function Rpc.info()
 		mode = RunService:IsRunMode() and "run" or (RunService:IsRunning() and "play" or "edit"),
 		selection = selected,
 		camera = camera and Values.encode(camera.CFrame) or nil,
-		version = "2.1.1",
+		version = "2.2.0",
 		pluginName = pluginRef and pluginRef.Name or nil,
 	}
 end
@@ -773,7 +773,7 @@ function Rpc.redo()
 	return { ok = true }
 end
 
--- Runs the game. Code given here runs inside the test and the test ends by itself.
+-- Runs the game. Code given here runs inside the test and the test ends by itself (or early, when the app asks to stop it).
 function Rpc.playtest(p)
 	if RunService:IsRunning() then
 		error("A test is already running")
@@ -788,6 +788,15 @@ function Rpc.playtest(p)
 	local run = p.mode == "run" and StudioTestService.ExecuteRunModeAsync or StudioTestService.ExecutePlayModeAsync
 	local result = run(StudioTestService, args)
 	return { seconds = math.round((os.clock() - started) * 10) / 10, result = Values.encode(result) }
+end
+
+-- Ends a running play test now. The test runs in another DataModel, so this goes through the app's flag; the server copy polls it and ends the test for everyone.
+function Rpc.stop_playtest(p)
+	if not RunService:IsRunning() then
+		return { running = false, note = "No Creatorz play test is running." }
+	end
+	game:SetAttribute("creatorz_stop_test", true)
+	return { running = true, stopped = true }
 end
 
 -- ------------------------------------------------------------------ scans

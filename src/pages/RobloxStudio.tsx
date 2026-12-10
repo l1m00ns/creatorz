@@ -26,6 +26,7 @@ import {
   Search,
   Server,
   Sparkles,
+  Square,
   SquareTerminal,
   Trash2,
   Undo2,
@@ -318,6 +319,7 @@ function LiveView({ selected, expanded, onExpand }: { selected: StudioNode | nul
   const status = useStudioLink((s) => s.status);
   const studioSelection = useStudioLink((s) => s.selection);
   const testing = useStudioLink((s) => s.activity.find((a) => a.kind === "test" && a.state === "run"));
+  const stopTest = useStudioLink((s) => s.stopTest);
   const elapsed = useElapsed(testing?.at);
   const img = useRef<HTMLImageElement>(null);
   const box = useRef<HTMLDivElement>(null);
@@ -438,6 +440,11 @@ function LiveView({ selected, expanded, onExpand }: { selected: StudioNode | nul
         <ToolButton label="Run test, 20 seconds, server only" disabled={!connected || !!testing} onClick={() => test("run")}>
           <Server className="size-3.5" />
         </ToolButton>
+        {testing && (
+          <ToolButton label="Stop the running test now" onClick={() => void stopTest()}>
+            <Square className="size-3.5 text-err" />
+          </ToolButton>
+        )}
         <div className="hidden shrink-0 items-center @[460px]:flex">
           <ToolButton label="Undo in Studio" disabled={!connected} onClick={() => history("undo")}>
             <Undo2 className="size-3.5" />

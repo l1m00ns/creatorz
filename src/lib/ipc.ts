@@ -64,6 +64,10 @@ export interface StudioStatus {
   lastSeen: number | null;
   pluginInstalled: boolean;
   pluginPath: string | null;
+  /** A play test is running in Studio (the editor copy is frozen meanwhile — expected). */
+  testing?: boolean;
+  /** A stop was requested for the running test. */
+  stopTest?: boolean;
 }
 
 export interface StudioResult {
@@ -279,6 +283,8 @@ export const ipc = {
   studioNewCode: () => invoke<StudioStatus>("studio_new_code"),
   studioDisconnect: () => invoke<StudioStatus>("studio_disconnect"),
   studioSend: (kind: string, name: string, payload: string) => invoke<string>("studio_send", { kind, name, payload }),
+  /** Ask the running play test to end now (the test's server copy polls the flag and ends itself). */
+  studioStopTest: () => invoke<{ stop: boolean }>("studio_stop_test"),
   studioInstallPlugin: () => invoke<{ path: string; iconFolders: number }>("studio_install_plugin"),
   robloxUploadAsset: (req: { apiKey: string; assetType: string; displayName: string; description: string; creatorType: string; creatorId: string; fileName: string; mime: string; base64: string }) => invoke<{ assetId: string }>("roblox_upload_asset", { req }),
   /** One call to the Roblox Open Cloud API with the user's own key. */

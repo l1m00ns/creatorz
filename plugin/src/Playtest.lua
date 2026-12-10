@@ -1,4 +1,5 @@
 -- Runs in the server and client DataModels of a play test: runs the agent's test code and ends the test.
+-- The test can be stopped early from outside: the app sets a flag on its side (POST /studio/stop-test), and this copy polls GET /studio/stop-flag every couple of seconds. The server loop checks stop every 0.1 s, so a stopped test ends promptly instead of running out its full duration.
 local LogService = game:GetService("LogService")
 local RunService = game:GetService("RunService")
 local StudioTestService = game:GetService("StudioTestService")
@@ -33,6 +34,28 @@ function Playtest.attach(plugin, tokenKey)
 		return
 	end
 
+	-- Early-stop flag: the app (agent tool / UI button) sets it server-side; this copy polls it.
+	local stopLink = Link.new()
+	local appStop = false
+	local function stopped()
+		return appStop or game:GetAttribute("creatorz_stop_test") == true
+	end
+	if token then
+		task.spawn(function()
+			if stopLink:discover() then
+				stopLink.token = token
+				while true do
+					local stop = stopLink:stopFlag()
+					if stop then
+						appStop = true
+						break
+					end
+					task.wait(2)
+				end
+			end
+		end)
+	end
+
 	if RunService:IsClient() and not RunService:IsServer() then
 		if args.clientCode then
 			task.spawn(function()
@@ -52,11 +75,26 @@ function Playtest.attach(plugin, tokenKey)
 		end)
 		local started = os.clock()
 		local result = nil
+		local probeDone = false
 		if args.code then
-			result = Runner.run(args.code, args.duration)
+			-- Run the probe in the background so a stopped test is not held hostage by probe code
+			-- still waiting on an event that will never fire.
+			task.spawn(function()
+				result = Runner.run(args.code, math.max(1, args.duration))
+				probeDone = true
+			end)
 		end
-		while os.clock() - started < args.duration do
+		-- Duration is a maximum: when a server-only probe has answered, the test is done and ends
+		-- now. With client_code the client copy needs its time, so the test runs to duration
+		-- (or until the app stops it).
+		while os.clock() - started < args.duration and not stopped() do
+			if probeDone and not args.clientCode then
+				break
+			end
 			task.wait(0.1)
+		end
+		if stopped() then
+			print("[Creatorz test] stopped by the app")
 		end
 		conn:Disconnect()
 		StudioTestService:EndTest({ logs = logs, code = result })

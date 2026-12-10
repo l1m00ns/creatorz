@@ -126,6 +126,22 @@ function Link:event(events)
 	end
 end
 
+-- Asks a running play test to end now instead of at its planned duration. The app sets a flag the server copy of this plugin polls.
+function Link:stopTest()
+	if self.base and self.token then
+		request("POST", self.base .. "/studio/stop-test", { token = self.token })
+	end
+end
+
+-- Has the app asked the running play test to stop? (GET /studio/stop-flag)
+function Link:stopFlag()
+	if not self.base or not self.token then
+		return false
+	end
+	local res = request("GET", self.base .. "/studio/stop-flag?token=" .. self.token)
+	return res ~= nil and res.status == 200 and res.data ~= nil and res.data.stop == true
+end
+
 function Link:bye()
 	if self.base and self.token then
 		request("POST", self.base .. "/studio/bye", { token = self.token })

@@ -82,6 +82,7 @@ pub fn run() {
             studio::studio_new_code,
             studio::studio_disconnect,
             studio::studio_send,
+            studio::studio_stop_test,
             studio::studio_install_plugin,
             studio::roblox_upload_asset,
             studio::roblox_cloud_request,

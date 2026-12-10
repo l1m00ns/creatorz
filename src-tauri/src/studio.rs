@@ -32,7 +32,11 @@ const CODE_ALPHABET: &[u8] = b"ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const CODE_TTL: Duration = Duration::from_secs(600);
 const MAX_ATTEMPTS: u32 = 8;
 const POLL_WAIT: Duration = Duration::from_secs(20);
-const STALE_AFTER: Duration = Duration::from_secs(90);
+/// Idle for this long, the plugin is considered gone. It must comfortably outlast a long play test
+/// (the editor copy is frozen while a test runs for up to 300 s) plus long jobs, and the poll loop
+/// refreshes `last_seen` every ~20 s while idle — so 90 s declared a healthy plugin dead whenever a
+/// long test or a heavy job froze the editor DataModel. 15 minutes of true silence is a real death.
+const STALE_AFTER: Duration = Duration::from_secs(900);
 
 const PLUGIN_RBXMX: &str = include_str!("../resources/Creatorz.rbxmx");
 const PLUGIN_ICON: &[u8] = include_bytes!("../resources/creatorz-plugin-icon.png");
@@ -44,6 +48,12 @@ struct LinkState {
     token: Option<String>,
     place: Option<String>,
     last_seen: Option<Instant>,
+    /// A play test is running in Studio; the editor copy is frozen meanwhile, which is expected.
+    testing: bool,
+    /// Id of the playtest job in flight, so its result (message just "ok") clears `testing`.
+    testing_job: Option<String>,
+    /// Set by POST /studio/stop-test; the running test polls the flag and ends itself.
+    stop_test: bool,
     jobs: VecDeque<Value>,
     payloads: HashMap<String, Vec<String>>,
     was_connected: bool,
@@ -132,6 +142,8 @@ fn status_of(link: &StudioLink) -> Value {
         "place": s.place,
         "port": *link.port.lock().unwrap(),
         "lastSeen": s.last_seen.map(|t| t.elapsed().as_secs()),
+        "testing": s.testing,
+        "stopTest": s.stop_test,
         "pluginInstalled": plugin_installed(),
         "pluginPath": plugin_path().map(|p| p.to_string_lossy().to_string()),
     })
@@ -286,6 +298,12 @@ fn handle<R: Runtime>(mut req: tiny_http::Request, link: Arc<StudioLink>, app: A
             if let Some(id) = body.get("id").and_then(Value::as_str) {
                 s.payloads.remove(id);
             }
+            // The playtest job finished (however it ended): the test is over.
+            if s.testing_job.is_some() && s.testing_job.as_deref() == body.get("id").and_then(Value::as_str) {
+                s.testing = false;
+                s.testing_job = None;
+                s.stop_test = false;
+            }
             drop(s);
             let _ = app.emit("studio://result", json!({ "id": body.get("id"), "ok": body.get("ok"), "message": body.get("message"), "data": body.get("data") }));
             reply(req, 200, json!({ "ok": true }));
@@ -330,6 +348,29 @@ fn handle<R: Runtime>(mut req: tiny_http::Request, link: Arc<StudioLink>, app: A
             drop(s);
             notify(&app, &link);
             reply(req, 200, json!({ "ok": true }));
+        }
+        (tiny_http::Method::Post, "/studio/stop-test") => {
+            // Raised by the app (agent tool or UI button): the server copy of a running test polls
+            // this flag and ends the test. Cleared when the next playtest starts.
+            let body = read_json(&mut req).unwrap_or(Value::Null);
+            let mut s = link.state.lock().unwrap();
+            if token_ok(&s, body.get("token").and_then(Value::as_str)) {
+                s.stop_test = true;
+            }
+            drop(s);
+            notify(&app, &link);
+            reply(req, 200, json!({ "ok": true }));
+        }
+        (tiny_http::Method::Get, "/studio/stop-flag") => {
+            let token = query_param(&url, "token");
+            let mut s = link.state.lock().unwrap();
+            if !token_ok(&s, token.as_deref()) {
+                return reply(req, 401, json!({ "error": "Not connected" }));
+            }
+            s.last_seen = Some(Instant::now());
+            let stop = s.stop_test;
+            drop(s);
+            reply(req, 200, json!({ "stop": stop }));
         }
         _ => reply(req, 404, json!({ "error": "Not found" })),
     }
@@ -408,6 +449,12 @@ fn enqueue(link: &StudioLink, kind: &str, name: &str, payload: &str) -> Result<S
         return Err("Roblox Studio is not connected.".into());
     }
     let id = uuid::Uuid::new_v4().simple().to_string();
+    if kind == "rpc" && name == "playtest" {
+        // A fresh test starts unstopped; `testing` tells the UI a test is live.
+        s.testing = true;
+        s.testing_job = Some(id.clone());
+        s.stop_test = false;
+    }
     if payload.len() <= INLINE_PAYLOAD {
         s.jobs.push_back(json!({ "id": id, "kind": kind, "name": name, "payload": payload }));
         link.wake.notify_all();
@@ -424,6 +471,21 @@ fn enqueue(link: &StudioLink, kind: &str, name: &str, payload: &str) -> Result<S
     s.jobs.push_back(json!({ "id": id, "kind": kind, "name": name, "chunks": total }));
     link.wake.notify_all();
     Ok(id)
+}
+
+/// Asks the running play test to end now. The test's server copy polls the flag this sets.
+#[tauri::command]
+pub fn studio_stop_test(app: AppHandle, link: State<'_, Arc<StudioLink>>) -> Result<Value, String> {
+    {
+        let mut s = link.state.lock().unwrap();
+        if s.token.is_none() {
+            return Err("Roblox Studio is not connected.".into());
+        }
+        s.stop_test = true;
+        link.wake.notify_all();
+    }
+    notify(&app, &link);
+    Ok(json!({ "stop": true }))
 }
 
 #[tauri::command]
