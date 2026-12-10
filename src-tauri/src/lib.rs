@@ -2,7 +2,6 @@ mod agent;
 mod auth;
 mod bridge;
 mod bridges;
-mod freebuff;
 mod github;
 mod library;
 mod mcp;
@@ -28,7 +27,6 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(agent::AgentState::default())
         .manage(library::LibraryState::default())
-        .manage(freebuff::FreebuffState::default())
         .setup(|app| {
             let handle = app.handle().clone();
             let data_dir = storage::data_dir(&handle)?;
@@ -44,12 +42,6 @@ pub fn run() {
             providers::open_login_terminal,
             providers::install_mcp,
             providers::local_models,
-            freebuff::freebuff_login_start,
-            freebuff::freebuff_login_poll,
-            freebuff::freebuff_me,
-            freebuff::freebuff_logout,
-            freebuff::freebuff_session,
-            freebuff::freebuff_session_end,
             auth::discord_login,
             auth::discord_logout,
             github::github_device_start,

@@ -80,7 +80,7 @@ const OVERRIDES = {
 
 // ------------------------------------------------------------------ categories
 const POPULAR = [
-  "freebuff", "anthropic", "openai", "google", "openrouter", "xai", "mistral", "deepseek", "groq", "togetherai", "fireworks-ai", "cerebras",
+  "anthropic", "openai", "google", "openrouter", "xai", "mistral", "deepseek", "groq", "togetherai", "fireworks-ai", "cerebras",
   "moonshotai", "zai", "alibaba", "minimax", "perplexity", "cohere", "amazon-bedrock", "azure", "google-vertex", "nvidia",
   "huggingface", "deepinfra", "vercel", "github-copilot", "ollama", "lmstudio", "novita-ai", "sambanova", "ai21",
 ];
@@ -219,44 +219,6 @@ for (const [id, name, base, env, site, needs] of MANUAL) {
   mark(id, name);
 }
 
-/** The models Freebuff serves through its OpenAI-compatible API (no /models route on the backend). */
-const FREEBUFF_MODELS = [
-  ["deepseek/deepseek-v4-flash", "DeepSeek V4 Flash", 1 | 4 | 16, 1_048_576],
-  ["deepseek/deepseek-v4-flash-fast", "DeepSeek V4 Flash Fast", 1 | 4 | 16, 1_048_576],
-  ["deepseek/deepseek-v4.1-flash", "DeepSeek V4.1 Flash", 1 | 4 | 16, 1_048_576],
-  ["upstage/solar-pro4", "Solar Pro 4", 1 | 4 | 16, 500_000],
-  ["upstage/solar-mini4", "Solar Mini 4", 1 | 4 | 16, 500_000],
-  ["openai/gpt-6-luna", "GPT-6 Luna", 1 | 2 | 4 | 16, 1_000_000],
-  ["openai/gpt-6.1-terra", "GPT-6.1 Terra", 1 | 2 | 4, 1_000_000],
-  ["openai/gpt-6.1-sol", "GPT-6.1 Sol", 1 | 2 | 4, 1_000_000],
-  ["anthropic/claude-haiku-5.5", "Claude Haiku 5.5", 1 | 2 | 4, 200_000],
-  ["anthropic/claude-sonnet-5", "Claude Sonnet 5", 1 | 2 | 4, 200_000],
-  ["anthropic/claude-opus-5", "Claude Opus 5", 1 | 2 | 4, 200_000],
-  ["z-ai/glm-5.3-flash", "GLM 5.3 Flash", 1 | 4 | 16, 1_000_000],
-  ["z-ai/glm-5.3", "GLM 5.3", 1 | 4, 1_000_000],
-  ["moonshotai/kimi-k3", "Kimi K3", 1 | 4, 262_144],
-  ["x-ai/grok-4.7", "Grok 4.7", 1 | 2 | 4, 262_144],
-  ["google/gemini-3.7-flash", "Gemini 3.7 Flash", 1 | 2 | 4, 1_000_000],
-  ["qwen/qwen3.8-max-prime", "Qwen3.8 Max Prime", 1 | 4, 1_000_000],
-].map(([i, n, f, c]) => ({ i, n, f, c }));
-if (!isSeen("freebuff", "Freebuff")) {
-  entries.push({
-    id: "freebuff",
-    name: "Freebuff",
-    protocol: "openai",
-    baseUrl: "https://www.codebuff.com/api/v1",
-    needsBaseUrl: false,
-    auth: "bearer",
-    env: ["FREEBUFF_API_KEY"],
-    doc: "https://freebuff.com",
-    site: "freebuff.com",
-    note: "Sign in with your freebuff.com account — no API key is needed.",
-    source: "creatorz",
-    models: FREEBUFF_MODELS,
-  });
-  mark("freebuff", "Freebuff");
-}
-
 /** Providers with a genuine free offer (checked by hand) — the note says what is free. */
 const FREE = {
   openrouter: "Dozens of :free models with daily rate limits",
@@ -282,7 +244,6 @@ const FREE = {
   venice: "Free plan with daily limits",
   togetherai: "Free endpoints for some models",
   opencode: "OpenCode Zen free models",
-  freebuff: "Free with a freebuff.com account · sign in, no API key",
   kilo: "Free models available",
   kluster: "Free credits for new accounts",
   hyperbolic: "Free starter credits",
@@ -369,7 +330,6 @@ for (const e of entries) {
 const ddg = (d) => `https://icons.duckduckgo.com/ip3/${d}.ico`;
 const gh = (org) => `https://github.com/${org}.png?size=128`;
 const LOGO_OVERRIDES = {
-  freebuff: "https://freebuff.com/brand/freebuff-mark.png",
   chutes: ddg("chutes.ai"),
   pollinations: gh("pollinations"),
   llm7: ddg("llm7.io"),

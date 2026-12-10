@@ -341,7 +341,7 @@ export function Settings() {
                     Reveal
                   </Button>
                 </Row>
-                <Row label="Clients" hint="Claude Code, Codex, OpenCode, Freebuff, Antigravity, Devin, Copilot and more, each with its own config.">
+                <Row label="Clients" hint="Claude Code, Codex, OpenCode, Antigravity, Devin, Copilot and more, each with its own config.">
                   <span className="text-[12px] text-fg-2">13 bridges</span>
                 </Row>
               </Section>
@@ -828,7 +828,7 @@ function DataTab({ paths, bridgePort, setView }: { paths: { projects: string; ex
         <button onClick={() => setView("bridges")} className="group flex items-center justify-between px-5 py-4 text-left transition-colors hover:bg-white/[0.02]">
           <div>
             <div className="text-[13px] font-medium text-fg">Bridges</div>
-            <div className="text-[12px] text-fg-3">Connect OpenCode, Freebuff, Devin, Copilot and the rest.</div>
+            <div className="text-[12px] text-fg-3">Connect OpenCode, Devin, Copilot and the rest.</div>
           </div>
           <ArrowRight className="size-4 text-fg-4 group-hover:text-fg" />
         </button>

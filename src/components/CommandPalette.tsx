@@ -92,7 +92,7 @@ export function CommandPalette() {
           <Item value="designz ui figma design interface artboard" icon={<Palette className="size-4" />} onSelect={run(() => app().setView("designz"))}>
             Designz · UI studio
           </Item>
-          <Item value="bridges mcp opencode freebuff devin copilot cursor zed" icon={<Network className="size-4" />} onSelect={run(() => app().setView("bridges"))}>
+          <Item value="bridges mcp opencode devin copilot cursor zed" icon={<Network className="size-4" />} onSelect={run(() => app().setView("bridges"))}>
             Bridges
           </Item>
           <Item value="what's new patch notes release changelog" icon={<Newspaper className="size-4" />} onSelect={run(() => app().setView("patchNotes"))}>
@@ -192,13 +192,6 @@ export function CommandPalette() {
               <span className="text-[11px] text-fg-4">Local agent</span>
             </Command.Item>
           ))}
-          {!connected.some((p) => p.id === "freebuff") && (
-            <Command.Item value="model freebuff sign in free account" onSelect={run(() => app().setView("providers"))} className="flex h-10 items-center gap-3 rounded-[10px] px-3 text-[13px] text-fg">
-              <Flame className="size-4 text-ok" />
-              <span className="flex-1">Freebuff</span>
-              <span className="text-[11px] text-fg-4">Free · sign in</span>
-            </Command.Item>
-          )}
           {connected.flatMap((p) =>
             modelsOf(p)
               .slice(0, 8)

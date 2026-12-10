@@ -5,7 +5,7 @@
 //! reports what is installed, and writes the `creatorz` entry with a backup of the previous file.
 //!
 //! Formats are the ones documented by each client:
-//! - Claude Desktop, Freebuff, Devin, Copilot, Cursor, Cline, Windsurf: `mcpServers`
+//! - Claude Desktop, Devin, Copilot, Cursor, Cline, Windsurf: `mcpServers`
 //! - VS Code (Local harness): `servers`
 //! - Zed: `context_servers`
 //! - OpenCode v2: `mcp.servers.<name>` with a `local` transport
@@ -122,11 +122,6 @@ fn targets() -> Vec<Target> {
         key: &["mcp", "servers", "creatorz"],
     });
     out.push(Target {
-        id: "freebuff",
-        path: home.join(".agents").join("mcp.json"),
-        key: &["mcpServers", "creatorz"],
-    });
-    out.push(Target {
         id: "antigravity",
         path: home.join(".gemini").join("config").join("mcp_config.json"),
         key: &["mcpServers", "creatorz"],
@@ -153,7 +148,6 @@ const BINARIES: &[(&str, &[&str])] = &[
     ("claude", &["claude"]),
     ("codex", &["codex"]),
     ("opencode", &["opencode"]),
-    ("freebuff", &["freebuff"]),
     ("devin", &["devin"]),
     ("copilot", &["copilot", "gh"]),
     ("cursor", &["cursor"]),

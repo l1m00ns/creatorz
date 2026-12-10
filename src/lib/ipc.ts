@@ -86,31 +86,6 @@ export interface StudioNode {
   class: string;
 }
 
-export interface FreebuffLoginStart {
-  loginUrl: string;
-  fingerprintHash: string;
-  expiresAt: string;
-}
-
-export interface FreebuffLoginPoll {
-  status: "pending" | "success" | "expired";
-  token?: string | null;
-  id?: string | null;
-  name?: string | null;
-  email?: string | null;
-}
-
-export interface FreebuffSessionInfo {
-  status: string;
-  instanceId?: string;
-  model?: string;
-  claimId?: string;
-  attemptId?: string;
-  message?: string;
-  error?: string;
-  [key: string]: unknown;
-}
-
 export interface DiscordProfile {
   token: string;
   id: string | null;
@@ -359,28 +334,6 @@ export const ipc = {
   },
   async openLoginTerminal(provider: string, executable?: string | null) {
     return invoke<void>("open_login_terminal", { provider, executable: executable ?? null });
-  },
-  async freebuffLoginStart(): Promise<FreebuffLoginStart> {
-    if (!isTauri) throw new Error("Freebuff sign-in needs the desktop app");
-    return invoke<FreebuffLoginStart>("freebuff_login_start");
-  },
-  async freebuffLoginPoll(): Promise<FreebuffLoginPoll> {
-    if (!isTauri) throw new Error("Freebuff sign-in needs the desktop app");
-    return invoke<FreebuffLoginPoll>("freebuff_login_poll");
-  },
-  async freebuffMe(token: string): Promise<{ id?: string; email?: string; name?: string }> {
-    return invoke<{ id?: string; email?: string; name?: string }>("freebuff_me", { token });
-  },
-  async freebuffLogout(token: string) {
-    if (!isTauri) return;
-    await invoke("freebuff_logout", { token }).catch(() => undefined);
-  },
-  async freebuffSession(token: string, model: string): Promise<FreebuffSessionInfo> {
-    return invoke<FreebuffSessionInfo>("freebuff_session", { token, model });
-  },
-  async freebuffSessionEnd(token: string, instanceId: string) {
-    if (!isTauri) return;
-    await invoke("freebuff_session_end", { token, instanceId }).catch(() => undefined);
   },
   async installMcp(target: "claude" | "codex", executable?: string | null) {
     return invoke<string>("install_mcp", { target, executable: executable ?? null });

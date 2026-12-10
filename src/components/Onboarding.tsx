@@ -98,7 +98,7 @@ function AIStep({ onClose }: { onClose: () => void }) {
   const setView = useApp((s) => s.setView);
   return (
     <div>
-      <StepTitle title="Which AI does the work?">Claude Code, Codex and OpenCode are detected on this computer and need no key. Freebuff works free with a freebuff.com account — sign in from Providers, no API key. Other cloud providers work with a key, and some are free.</StepTitle>
+      <StepTitle title="Which AI does the work?">Claude Code, Codex and OpenCode are detected on this computer and need no key. Other cloud providers work with a key of your own, and some are free.</StepTitle>
       <div className="grid grid-cols-3 gap-2.5">
         {(["claude", "codex", "opencode"] as const).map((id) => {
           const st = providers.find((p) => p.id === id);

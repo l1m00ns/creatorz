@@ -41,9 +41,6 @@ function SquadPicker() {
     const add = (a: AgentChoice) => {
       if (!list.some((x) => sameAgent(x, a))) list.push(a);
     };
-    // Freebuff is a first-class agent: its account models join the squad beside the local CLIs.
-    const freebuff = connected.find((p) => p.id === "freebuff");
-    if (freebuff?.models.length) add({ kind: "api", provider: "freebuff", model: freebuff.models[0].id });
     if (agent.kind === "api") add(agent);
     for (const s of squad) add(s);
     for (const f of favorites) {

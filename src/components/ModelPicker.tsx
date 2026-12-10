@@ -246,23 +246,6 @@ export function ModelPicker({ side = "bottom", align = "start", className, varia
   }, [favorites, connected, conns]);
 
   const current = keyOf(agent);
-  const freebuff = connected.find((p) => p.id === "freebuff");
-  const freebuffModels = freebuff ? modelsOf(freebuff, conns.freebuff?.models, conns.freebuff?.customModels) : [];
-  const pickFreebuff = () => {
-    if (!freebuff) {
-      setOpen(false);
-      setView("providers");
-      toast("Sign in to Freebuff", { description: "Use the free models of your freebuff.com account, no API key." });
-      return;
-    }
-    const model = freebuffModels.find((m) => favorites.includes(`freebuff::${m.id}`)) ?? freebuffModels[0];
-    if (!model) {
-      toast.error("Freebuff has no model yet", { description: "Open Providers and load its models." });
-      return;
-    }
-    pick({ kind: "api", provider: "freebuff", model: model.id });
-  };
-
   const ModelRow = ({ p, m }: { p: CatalogProvider; m: CatalogModel }) => {
     const k = `${p.id}::${m.id}`;
     return (
@@ -347,24 +330,6 @@ export function ModelPicker({ side = "bottom", align = "start", className, varia
           </div>
           <Command.List className="min-h-0 flex-1 overflow-y-auto p-1.5">
             <Command.Group heading="Agents">
-              {(!q || "freebuff free account sign in".includes(q.trim().toLowerCase())) && (
-                <div className="mb-1">
-                  <Command.Item value="a:freebuff" onSelect={pickFreebuff} className="flex items-center gap-2.5 rounded-lg px-2.5 py-2">
-                    {freebuff ? <ProviderLogo p={freebuff} size={26} /> : <AgentLogo agent={{ kind: "api", provider: "freebuff", model: "" }} size={26} />}
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-2 text-[12.5px] font-medium text-fg">
-                        Freebuff
-                        <span className="rounded bg-ok/15 px-1.5 py-px text-[9px] font-semibold uppercase tracking-wide text-ok">Free</span>
-                      </div>
-                      <div className="truncate text-[11px] text-fg-4">
-                        {freebuff ? `freebuff.com account${conns.freebuff?.account ? ` · ${conns.freebuff.account}` : ""} · ${freebuffModels.length} models` : "Sign in on freebuff.com, no API key · recommended"}
-                      </div>
-                    </div>
-                    {agent.kind === "api" && agent.provider === "freebuff" && <Check className="size-3.5 shrink-0 text-accent" />}
-                    {!freebuff && <ArrowRight className="size-3.5 shrink-0 text-fg-4" />}
-                  </Command.Item>
-                </div>
-              )}
               {(["claude", "codex", "opencode"] as const)
                 .filter((id) => {
                   const name = id === "claude" ? "Claude Code" : id === "codex" ? "Codex" : "OpenCode";

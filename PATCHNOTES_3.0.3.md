@@ -6,6 +6,10 @@ default, downloads the asset for the newest release and runs it.
 
 ## Breaking
 
+- **Freebuff removed.** Freebuff support is deleted entirely (backend login/session, the
+  first-class agent and picker entries, the MCP bridge, and the catalog provider). Installs
+  configured on Freebuff fall back to the default agent; the stored connection is purged on load.
+
 - **Custom installer removed.** The standalone `installer/` app (folder, `npm run installer`
   scripts, gitignore leftovers) is deleted. Nothing in the app, the build or the docs references
   it any more. Installers are the `.msi` and the `-setup.exe` Tauri produces, published as

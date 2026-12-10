@@ -37,5 +37,4 @@ Salut ! Voici ce qui change, sans le jargon.
 ## Pas encore là
 
 - **Plusieurs modèles dans un seul projet** : ce n'est pas dans 2.0.2. Le project model et l'importeur ne gèrent encore qu'un modèle par projet. C'est la prochaine grosse étape.
-- **Freebuff API** : Freebuff reste un bridge MCP. Son API privée n'est pas intégrée.
 - **Quotas par client** : on affiche les quotas Creatorz, pas des chiffres inventés pour chaque app.

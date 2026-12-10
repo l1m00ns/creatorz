@@ -33,6 +33,7 @@ export const RELEASES: Release[] = [
         title: "Install & updates",
         items: [
           { tag: "breaking", title: "Custom installer removed", detail: "The standalone installer/ app is deleted completely — folder, build scripts and gitignore leftovers. Releases are just the Tauri MSI and NSIS setup attached to a GitHub release." },
+          { tag: "breaking", title: "Freebuff removed", detail: "Freebuff support is gone entirely: backend login/session, the first-class agent and picker entries, the MCP bridge and the catalog provider are all deleted. Existing installs on Freebuff fall back to the default agent and lose the stored connection on load." },
           { tag: "new", title: "Auto-update from l1m00ns/creatorz", detail: "The release repository defaults to l1m00ns/creatorz (existing installs on the old placeholder migrate automatically). The updater detects the latest published release, picks the MSI asset for this exact version (falling back to any Creatorz MSI, then the NSIS setup), downloads it with live progress, and launches it. A missing release asset, a 404 or a network failure degrade to a clean message instead of a broken banner." },
           { tag: "improved", title: "Release notes in the update banner", detail: "The banner now shows the new version, then renders the release body as Markdown so you can read what changed before installing." },
           { tag: "fixed", title: "Update banner reliability", detail: "Asset matching is case-insensitive on the exact Creatorz_<version>_x64_en-US.msi name first, then the family patterns; the six-hour check throttle and dismiss-by-tag behaviour are unchanged." },
@@ -84,7 +85,7 @@ export const RELEASES: Release[] = [
     version: "3.0.1",
     date: "2026-12-09",
     name: "Studio 3.0",
-    summary: "Designz becomes a real design studio, the agent can act on the Roblox account through Open Cloud, the MCP server exposes the skills and prompts, animations import into any rig, Freebuff is a first-class agent, and every project can hold several models. The approval dialog is gone.",
+    summary: "Designz becomes a real design studio, the agent can act on the Roblox account through Open Cloud, the MCP server exposes the skills and prompts, animations import into any rig, and every project can hold several models. The approval dialog is gone.",
     sections: [
       {
         title: "New",
@@ -93,7 +94,6 @@ export const RELEASES: Release[] = [
           { tag: "new", title: "Roblox account actions", detail: "account_status, account_cloud, account_publish_place, account_upload_asset, account_datastore and account_asset_info run on the user's account through Open Cloud with their own key: publish a place, upload assets, read and write data stores, change experiences and places. The key's scopes are the limit; account_cloud takes dry_run to show an exact request first." },
           { tag: "new", title: "Several models per project", detail: "A project can hold several separate models, linked by collection: create a new model from the playground switcher or the library, each with its own parts, rig, clips, effects and sounds, and open any of them in one click." },
           { tag: "new", title: "MCP 2", detail: "The MCP server exposes every skill as a resource (creatorz://skill/<id>), five workflow prompts (build-game, design-ui, audit-place, asset-to-studio, account-task), a CREATORZ_TOOLS filter for focused sessions, and instructions that describe assets, Studio, the account and Designz." },
-          { tag: "new", title: "Freebuff first-class", detail: "Freebuff is pinned at the top of Providers and appears as the first agent in the model picker: sign in with a freebuff.com account, no API key, and use its free models like Claude, Codex or OpenCode." },
           { tag: "new", title: "Fast analysis", detail: "The magnifier in the agent header asks a read-only model what the current asset is and what to fix next, with at most eight read tools, so it costs little and never changes the asset." },
           { tag: "new", title: "Animation import that just works", detail: "studio_import_animation now finds the rig itself when target is omitted (the Studio selection, then the first rig in Workspace with an Animator). The skill documents bone mapping, missing bones, verification and publishing. Clips are imported exactly as authored, never re-keyed." },
           { tag: "new", title: "Skills 3.0", detail: "New creatorz-designz skill (design system, blocks, effects, handoff, cloning), a Designz-to-CreatorzUI mapping and states checklist in creatorz-roblox-ui, a code quality bar in creatorz-lua-development, an animation import troubleshooting section, and an interface review checklist in creatorz-quality-review." },
@@ -104,7 +104,7 @@ export const RELEASES: Release[] = [
         items: [
           { tag: "improved", title: "Designz interface", detail: "A library rail (Layers, Blocks, Icons, Effects, Fonts), a live inspector with layer, type, border, effects and order, a ruler canvas with grid and preview, and keyboard shortcuts (Ctrl Z/Y/D/A, arrows, Delete)." },
           { tag: "improved", title: "Roblox Studio plugin", detail: "Animation import auto-detects the rig, the widget keeps live place and selection info, undo/redo/copy log stay one click away, and reconnection survives an expired token. The plugin is repackaged in the app." },
-          { tag: "improved", title: "Model picker and Providers", detail: "Freebuff sits above the local agents with its account and model count, Providers pins it first, and the catalog keeps its free models." },
+          { tag: "improved", title: "Model picker and Providers", detail: "The picker and Providers page were reorganized around the connected agents and catalog providers." },
         ],
       },
       {
@@ -149,7 +149,6 @@ export const RELEASES: Release[] = [
         title: "Known limits",
         items: [
           { tag: "improved", title: "One model per project", detail: "Multiple models in a single project are not in 2.0.2. Parts can hold several geometries, but the importer still attaches one model per project; the asset-slot design is documented as the next step." },
-          { tag: "improved", title: "Freebuff API", detail: "Freebuff remains an MCP bridge. Its private API is not integrated and per-client quotas are not invented." },
         ],
       },
     ],
@@ -223,7 +222,6 @@ export const RELEASES: Release[] = [
       {
         title: "Known limits",
         items: [
-          { tag: "improved", title: "Freebuff API", detail: "Freebuff stays a first-class MCP bridge. Its private API is not integrated: it is not a documented public interface, and signing in as another client would break without notice." },
           { tag: "improved", title: "Bridge quotas", detail: "There is no universal quota endpoint across agents; the Usage tab tracks Creatorz's own runs and budgets rather than inventing per-client numbers." },
           { tag: "improved", title: "Installer URL", detail: "Removed in 3.0.3 with the custom setup. Publish a GitHub release with the .msi (or the -setup.exe) attached and the updater finds it automatically." },
         ],
@@ -250,7 +248,7 @@ export const RELEASES: Release[] = [
       {
         title: "Bridges & MCP",
         items: [
-          { tag: "new", title: "Twelve bridges in one page", detail: "Claude Code, Codex, OpenCode, Freebuff, Devin, GitHub Copilot, VS Code, Claude Desktop, Cursor, Cline, Zed and Windsurf." },
+          { tag: "new", title: "Eleven bridges in one page", detail: "Claude Code, Codex, OpenCode, Devin, GitHub Copilot, VS Code, Claude Desktop, Cursor, Cline, Zed and Windsurf." },
           { tag: "new", title: "Per-client config shapes", detail: "Each bridge writes the schema its client documents: mcpServers, VS Code's servers, Zed's context_servers, OpenCode's mcp.servers local transport." },
           { tag: "new", title: "JSONC-safe merge with backups", detail: "Comments survive in OpenCode and Zed settings, other entries are untouched, and the previous file is copied to *.creatorz.bak before any write." },
           { tag: "new", title: "Install detection", detail: "The page shows whether the client's config file exists, whether creatorz is already configured, and whether its executable is on PATH." },

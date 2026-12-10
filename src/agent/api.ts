@@ -5,7 +5,6 @@ import { modeOf } from "../core/project";
 import { executeTool } from "../engine/exec";
 import { readSkill, SKILLS } from "../skills";
 import { proxyFetch } from "../lib/net";
-import { ipc } from "../lib/ipc";
 import type { Protocol } from "../providers/catalog";
 import { sceneSummary, type ReferenceImage } from "./prompts";
 import { ApiHistory, assertNotAborted } from "./api-history";
@@ -86,84 +85,7 @@ export function authHeaders(ep: Pick<Endpoint, "auth" | "apiKey" | "protocol">):
 
 export function runApiAgent(doc: ProjectDoc, ep: Endpoint, o: ApiRunOptions) {
   if (!ep.model.trim()) return Promise.reject(new Error("Choose a model before generating."));
-  if (ep.providerId === "freebuff") return runFreebuff(doc, ep, o);
   return ep.protocol === "anthropic" ? runAnthropic(doc, ep, o) : runOpenAICompatible(doc, ep, o);
-}
-
-// ------------------------------------------------------------------------------------- Freebuff account
-/**
- * Freebuff's free mode has no API key: the account token from the site sign-in is
- * admitted into a session and the completions request carries that session in
- * `codebuff_metadata`, exactly like the official CLI does. One session is kept
- * per model for under an hour and ended when the user disconnects.
- */
-const freebuffSessions = new Map<string, { id: string; at: number }>();
-const FREEBUFF_SESSION_MS = 50 * 60_000;
-
-async function admitFreebuff(token: string, model: string, force = false): Promise<string> {
-  const hit = freebuffSessions.get(model);
-  if (!force && hit && Date.now() - hit.at < FREEBUFF_SESSION_MS) return hit.id;
-  if (hit) freebuffSessions.delete(model);
-  const info = await ipc.freebuffSession(token, model);
-  if (info.status !== "active" || !info.instanceId) throw new Error(info.message || info.error || "Freebuff did not admit this model.");
-  freebuffSessions.set(model, { id: info.instanceId, at: Date.now() });
-  return info.instanceId;
-}
-
-/** Release the slots the app holds. Called on disconnect and sign-out. */
-export async function endFreebuffSessions(token: string) {
-  const held = [...freebuffSessions.values()];
-  freebuffSessions.clear();
-  await Promise.all(held.map((s) => ipc.freebuffSessionEnd(token, s.id)));
-}
-
-async function runFreebuff(doc: ProjectDoc, ep: Endpoint, o: ApiRunOptions) {
-  if (!ep.apiKey) throw new Error("Sign in to Freebuff first.");
-  const skill = readSkillDef(o.disabledSkills);
-  const tools = [...toolsForMode(modeOf(doc.project)).map((t) => ({ name: t.name, description: t.description, parameters: t.schema })), { name: skill.name, description: skill.description, parameters: skill.schema }];
-  const clientId = crypto.randomUUID();
-  const attempt = async (force: boolean) => {
-    const instanceId = await admitFreebuff(ep.apiKey, ep.model, force);
-    // Same metadata the official CLI sends: the multi-session markers only
-    // travel for a `cli:` claim id.
-    const multi = instanceId.startsWith("cli:");
-    const metadata = {
-      run_id: crypto.randomUUID(),
-      client_id: clientId,
-      cost_mode: "free",
-      freebuff_instance_id: instanceId,
-      ...(multi ? { freebuff_multi_session: "1", surface: "cli" } : {}),
-    };
-    return runOpenAIProtocol({
-      ...o,
-      // Freebuff's free-mode gate looks for the harness identity marker.
-      system: `${o.system}\n\nYou are Buffy.`,
-      baseUrl: ep.baseUrl,
-      model: ep.model,
-      contextWindow: ep.contextWindow,
-      tools,
-      headers: { ...authHeaders(ep), "X-Title": "Creatorz" },
-      extraBody: { codebuff_metadata: metadata },
-    }, {
-      fetch: proxyFetch,
-      execute: (name, args) => runAnyTool(doc, name, args, o.disabledSkills),
-      text: (text, kind) => { doc.log({ kind, text }); },
-      usage: (input, output) => {
-        o.onUsage?.(input, output);
-        if (o.showUsage !== false) { doc.gen.message = `${input} in / ${output} out tokens (last turn)`; doc.touch(false); }
-      },
-      scene: () => sceneSummary(doc),
-    });
-  };
-  try {
-    return await attempt(false);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    // A stale or superseded session is re-admitted once, like the CLI does.
-    if (!/^(401|403|409)|session|superseded|expired/i.test(message) || o.signal.aborted) throw err;
-    freebuffSessions.delete(ep.model);
-    return attempt(true);
-  }
 }
 
 // ------------------------------------------------------------------------------------- Anthropic (official SDK)
@@ -280,29 +202,6 @@ async function runOpenAICompatible(doc: ProjectDoc, ep: Endpoint, o: ApiRunOptio
     },
     scene: () => sceneSummary(doc),
   });
-}
-
-/**
- * Freebuff has no /models route. With an account token the real test is the
- * account plus a session admission on the chosen model; with a paid API key it
- * falls back to a tiny chat completion.
- */
-export async function checkFreebuff(ep: Omit<Endpoint, "model">, model: string): Promise<void> {
-  try {
-    await ipc.freebuffMe(ep.apiKey);
-  } catch (accountErr) {
-    const base = ep.baseUrl.replace(/\/+$/, "");
-    const res = await proxyFetch(`${base}/chat/completions`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", ...authHeaders(ep) },
-      body: JSON.stringify({ model, messages: [{ role: "user", content: "Reply OK" }], max_tokens: 8, stream: false }),
-    });
-    const raw = await res.text();
-    if (!res.ok) throw new Error(`${res.status}: ${raw.slice(0, 300)}`);
-    return;
-  }
-  const info = await ipc.freebuffSession(ep.apiKey, model);
-  if (info.instanceId) await ipc.freebuffSessionEnd(ep.apiKey, info.instanceId);
 }
 
 /** Lists the models an endpoint exposes (used by "Test connection"). */

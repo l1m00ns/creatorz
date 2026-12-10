@@ -25,7 +25,7 @@ export interface OpenAIRuntimeOptions {
   route?: string;
   contextWindow?: number;
   maxTurns?: number;
-  /** Extra top-level fields sent with every request (Freebuff's codebuff_metadata). */
+  /** Extra top-level fields sent with every request (provider-specific metadata). */
   extraBody?: Record<string, unknown>;
 }
 

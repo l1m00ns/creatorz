@@ -20,7 +20,7 @@ export type AgentChoice = { kind: "claude" } | { kind: "codex" } | { kind: "open
 export interface Connection {
   apiKey: string;
   baseUrl: string;
-  /** Account signed in on the provider's own site (Freebuff), shown in Providers */
+  /** Account signed in on the provider's own site, shown in Providers */
   account?: string;
   /** model ids discovered with "Test connection" (GET /models) */
   models?: string[];
@@ -204,6 +204,9 @@ function mergeSettings(raw: LegacySettings | null): Settings {
     const id = /openrouter/.test(openai.baseUrl) ? "openrouter" : /api\.openai\.com/.test(openai.baseUrl) ? "openai" : "custom-openai";
     if (!out.connections[id]) out.connections[id] = { apiKey: openai.apiKey, baseUrl: id === "custom-openai" ? openai.baseUrl : "", addedAt: Date.now() };
   }
+  // Freebuff support was removed entirely: purge its connection and fall back to a default agent.
+  delete out.connections.freebuff;
+  if (out.agent?.kind === "api" && out.agent.provider === "freebuff") out.agent = { kind: "claude" };
   if (!s.agent && defaultProvider) {
     if (defaultProvider === "codex") out.agent = { kind: "codex" };
     else if (defaultProvider === "anthropic" && anthropic?.apiKey) out.agent = { kind: "api", provider: "anthropic", model: anthropic.model || "claude-opus-5-5" };

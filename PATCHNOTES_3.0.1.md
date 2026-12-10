@@ -1,8 +1,8 @@
 # Creatorz 3.0.1 — Studio 3.0
 
 Designz becomes a real design studio, the agent can act on the Roblox account through Open Cloud,
-the MCP server exposes the skills and prompts, animations import into any rig, Freebuff is a
-first-class agent, and every project can hold several models.
+the MCP server exposes the skills and prompts, animations import into any rig,
+and every project can hold several models.
 
 ## New
 
@@ -22,8 +22,6 @@ first-class agent, and every project can hold several models.
 - **MCP 2.** Skills exposed as resources (`creatorz://skill/<id>`), five workflow prompts
   (`build-game`, `design-ui`, `audit-place`, `asset-to-studio`, `account-task`), a `CREATORZ_TOOLS`
   filter for focused sessions, and instructions that describe assets, Studio, the account and Designz.
-- **Freebuff first-class.** Pinned at the top of Providers and first in the model picker: sign in
-  with a freebuff.com account, no API key, and use its free models like Claude, Codex or OpenCode.
 - **Fast analysis.** The magnifier in the agent header asks a read-only model what the asset is and
   what to fix next, with at most eight read tools.
 - **Animation import that just works.** `studio_import_animation` finds the rig itself when `target`
@@ -40,8 +38,7 @@ first-class agent, and every project can hold several models.
   canvas with grid and preview, keyboard shortcuts (Ctrl Z/Y/D/A, arrows, Delete).
 - Roblox Studio plugin: animation import auto-detects the rig; live place and selection info;
   undo/redo/copy log; reconnection survives an expired token. Repackaged in the app.
-- Model picker and Providers: Freebuff sits above the local agents with its account and model count,
-  Providers pins it first, and the catalog keeps its free models.
+- Model picker and Providers: reorganized around the connected agents and catalog providers.
 
 ## Removed
 

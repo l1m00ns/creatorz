@@ -53,7 +53,7 @@ export function LoginScreen() {
             <div className="mt-8 flex flex-col gap-3">
               {[
                 { icon: Box, title: "Voxel, Low Poly and Normal in one scene", hint: "Rig, animate and export without leaving the studio." },
-                { icon: Sparkles, title: "Any agent, any provider", hint: "Claude Code, Codex, OpenCode, Freebuff, Devin, Copilot, or a key of your own." },
+                { icon: Sparkles, title: "Any agent, any provider", hint: "Claude Code, Codex, OpenCode, Devin, Copilot, or a key of your own." },
                 { icon: ShieldCheck, title: "Your files, your machine", hint: "Projects stay on disk. The bridge only listens on 127.0.0.1." },
               ].map((f) => (
                 <div key={f.title} className="flex items-start gap-3">

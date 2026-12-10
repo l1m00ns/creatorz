@@ -27,7 +27,7 @@ import {
 } from "lucide-react";
 import { useApp, isConnected, keySource, resolveBaseUrl, resolveKey, type AgentChoice } from "../store/app";
 import { CATEGORY_META, useCatalog, fmtContext, fmtCost, getProvider, modelsOf, searchProviders, type Category, type CatalogProvider } from "../providers/catalog";
-import { checkFreebuff, endFreebuffSessions, listModels } from "../agent/api";
+import { listModels } from "../agent/api";
 import { providerReady } from "../agent/runner";
 import { ipc, isTauri, type ProviderStatus } from "../lib/ipc";
 import { AgentLogo, ProviderLogo } from "../components/ProviderLogo";
@@ -139,151 +139,6 @@ function ProviderCard({ p, onOpen, index = 0 }: { p: CatalogProvider; onOpen: ()
   );
 }
 
-// ------------------------------------------------------------------ freebuff account
-/**
- * Freebuff signs in through its own site, like the official CLI: the app asks
- * for a CLI auth code, opens freebuff.com, polls until the browser half is
- * approved, and stores the account token. No API key and no paid plan.
- */
-function FreebuffConnect({ p, conn, connected }: { p: CatalogProvider; conn?: { apiKey: string; account?: string; verifiedAt?: number }; connected: boolean }) {
-  const connect = useApp((s) => s.connect);
-  const disconnect = useApp((s) => s.disconnect);
-  const settings = useApp((s) => s.settings);
-  const [waiting, setWaiting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [showKey, setShowKey] = useState(false);
-  const [key, setKey] = useState(conn?.apiKey ?? "");
-  const [base, setBase] = useState("");
-  const [testing, setTesting] = useState(false);
-  const run = useRef(0);
-
-  useEffect(() => () => { run.current += 1; }, []);
-
-  const chosenModel = () =>
-    settings.agent.kind === "api" && settings.agent.provider === "freebuff"
-      ? settings.agent.model
-      : p.models.find((m) => m.free)?.id ?? p.models[0]?.id;
-
-  const signIn = async () => {
-    const id = ++run.current;
-    setWaiting(true);
-    setError(null);
-    try {
-      const start = await ipc.freebuffLoginStart();
-      toast("Finish signing in on freebuff.com", { description: "This window continues on its own once you approve." });
-      for (let i = 0; i < 150; i++) {
-        await new Promise((resolve) => setTimeout(resolve, 2000));
-        if (run.current !== id) return;
-        const poll = await ipc.freebuffLoginPoll();
-        if (poll.status === "expired") throw new Error("The sign-in code expired. Start again.");
-        if (poll.status === "success" && poll.token) {
-          const account = poll.email || poll.name || poll.id || "Freebuff account";
-          connect("freebuff", { apiKey: poll.token, baseUrl: "", account, addedAt: Date.now(), verifiedAt: Date.now() });
-          toast.success(`Signed in to Freebuff${poll.email ? ` as ${poll.email}` : ""}`);
-          return;
-        }
-      }
-      throw new Error("Sign-in timed out. Start again.");
-    } catch (e) {
-      if (run.current === id) setError(e instanceof Error ? e.message : String(e));
-    } finally {
-      if (run.current === id) setWaiting(false);
-    }
-  };
-
-  const test = async () => {
-    const model = chosenModel();
-    if (!model) { toast.error("No Freebuff model in the catalog"); return; }
-    setTesting(true);
-    try {
-      await checkFreebuff({ providerId: p.id, protocol: p.protocol, baseUrl: resolveBaseUrl(p.id), apiKey: resolveKey(p.id), auth: p.auth }, model);
-      connect("freebuff", { verifiedAt: Date.now() });
-      toast.success("Freebuff account works", { description: `Session admitted on ${model}.` });
-    } catch (e) {
-      toast.error("Freebuff test failed", { description: String(e instanceof Error ? e.message : e).slice(0, 300) });
-    } finally {
-      setTesting(false);
-    }
-  };
-
-  const signOut = async () => {
-    run.current += 1;
-    const token = resolveKey("freebuff");
-    await endFreebuffSessions(token);
-    await ipc.freebuffLogout(token);
-    disconnect("freebuff");
-    toast("Signed out of Freebuff");
-  };
-
-  const saveKey = () => {
-    if (!key.trim()) { toast.error("Paste a Freebuff API key first"); return; }
-    connect("freebuff", { apiKey: key.trim(), baseUrl: base.trim().replace(/\/+$/, ""), addedAt: Date.now() });
-    toast.success("Freebuff key saved");
-  };
-
-  return (
-    <div className="surface-2 flex flex-col gap-4 rounded-2xl p-4">
-      <div className="flex items-start gap-3">
-        <Sparkles className="mt-0.5 size-4 shrink-0 text-accent" />
-        <div className="text-[12.5px] leading-relaxed text-fg-2">
-          <span className="font-medium text-fg">Free with a Freebuff account.</span> Sign in on freebuff.com and Creatorz uses the free models your account already has — no API key, no per-token bill.
-        </div>
-      </div>
-
-      {connected ? (
-        <div className="flex flex-col gap-3">
-          <div className="flex items-center gap-2 rounded-xl bg-ok/[0.07] px-3 py-2.5 text-[12px] text-ok shadow-[inset_0_0_0_1px_rgba(52,211,153,0.18)]">
-            <CircleCheck className="size-4" />
-            <span className="min-w-0 truncate">{conn?.account ? `Signed in as ${conn.account}` : "Freebuff account connected"}</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button variant="white" icon={<Plug className="size-3.5" />} onClick={saveKey}>
-              Save key
-            </Button>
-            <Button variant="secondary" icon={testing ? <Spinner className="size-3.5" /> : <RefreshCw className="size-3.5" />} onClick={() => void test()} disabled={testing}>
-              Test account & model
-            </Button>
-            <div className="flex-1" />
-            <Button variant="ghost" icon={<Unplug className="size-3.5" />} onClick={() => void signOut()}>
-              Sign out
-            </Button>
-          </div>
-          {conn?.verifiedAt && (
-            <div className="flex items-center gap-1.5 text-[11.5px] text-ok">
-              <CircleCheck className="size-3.5" /> Account verified · free session accepted
-            </div>
-          )}
-        </div>
-      ) : (
-        <div className="flex flex-col gap-2">
-          <Button variant="white" className="self-start" icon={waiting ? <Spinner className="size-3.5" /> : <LogIn className="size-3.5" />} onClick={() => void signIn()} disabled={waiting}>
-            {waiting ? "Waiting for freebuff.com…" : "Sign in with Freebuff"}
-          </Button>
-          {waiting && <div className="text-[11.5px] text-fg-3">A browser tab opened. Approve the sign-in there; this window finishes by itself.</div>}
-          {error && <div className="text-[11.5px] text-err">{error}</div>}
-        </div>
-      )}
-
-      <button onClick={() => setShowKey(!showKey)} className="self-start text-[11.5px] text-fg-4 underline-offset-2 hover:text-fg hover:underline">
-        {showKey ? "Hide API key" : "Use a paid Freebuff API key instead"}
-      </button>
-      {showKey && (
-        <div className="flex flex-col gap-2">
-          <Field label="Freebuff API key" hint="For paid API keys created at freebuff.com/account/api">
-            <div className="flex gap-2">
-              <Input type="password" value={key} onChange={(e) => setKey(e.target.value)} placeholder="Paste your key" className="font-mono text-[12px]" />
-              <Button variant="secondary" onClick={saveKey}>Use</Button>
-            </div>
-          </Field>
-          <Field label="Base URL" hint="Leave empty for www.codebuff.com/api/v1">
-            <Input value={base} onChange={(e) => setBase(e.target.value)} placeholder={p.baseUrl} className="font-mono text-[11.5px]" />
-          </Field>
-        </div>
-      )}
-    </div>
-  );
-}
-
 // ------------------------------------------------------------------ connect sheet
 function ConnectSheet({ id, onClose }: { id: string | null; onClose: () => void }) {
   const p = id ? getProvider(id) : undefined;
@@ -339,14 +194,6 @@ function ConnectSheet({ id, onClose }: { id: string | null; onClose: () => void 
     if (!save()) return;
     setTesting(true);
     try {
-      if (p.id === "freebuff") {
-        const model = models.find((m) => m.free)?.id ?? models[0]?.id;
-        if (!model) { toast.error("No Freebuff model in the catalog"); return; }
-        await checkFreebuff({ providerId: p.id, protocol: p.protocol, baseUrl: resolveBaseUrl(p.id), apiKey: resolveKey(p.id), auth: p.auth }, model);
-        connect(p.id, { verifiedAt: Date.now() });
-        toast.success("Freebuff key works", { description: "Signed in; a tiny ping was sent." });
-        return;
-      }
       const ids = await listModels({ providerId: p.id, protocol: p.protocol, baseUrl: resolveBaseUrl(p.id), apiKey: resolveKey(p.id), auth: p.auth });
       const current = useApp.getState().settings.connections[p.id];
       if (current?.apiKey !== key.trim() || resolveBaseUrl(p.id) !== (base.trim() || p.baseUrl).replace(/\/+$/, "")) return;
@@ -416,9 +263,7 @@ function ConnectSheet({ id, onClose }: { id: string | null; onClose: () => void 
             </div>
           </div>
         )}
-        {p.id === "freebuff" ? (
-          <FreebuffConnect p={p} conn={conn} connected={connected} />
-        ) : p.via === "openrouter" ? (
+        {p.via === "openrouter" ? (
           <div className="surface-2 flex flex-col gap-3 rounded-2xl p-4">
             <div className="flex items-start gap-3">
               <Route className="mt-0.5 size-4 shrink-0 text-accent" />
@@ -462,7 +307,7 @@ function ConnectSheet({ id, onClose }: { id: string | null; onClose: () => void 
                 {connected ? "Save" : "Connect"}
               </Button>
               <Button variant="secondary" icon={testing ? <Spinner className="size-3.5" /> : <RefreshCw className="size-3.5" />} onClick={() => void test()} disabled={testing}>
-                {p.id === "freebuff" ? "Test key" : "Test & load models"}
+                "Test & load models"
               </Button>
               <div className="flex-1" />
               {conn && (
@@ -585,7 +430,7 @@ export function Providers() {
     else if (filter === "free")
       l = l
         .filter((p) => p.free)
-        .sort((a, b) => Number(b.id === "freebuff") - Number(a.id === "freebuff") || Number(!!a.local) - Number(!!b.local) || Number(!!b.popular) - Number(!!a.popular) || Number(!!b.keyOptional) - Number(!!a.keyOptional) || (b.freeModels ?? 0) - (a.freeModels ?? 0));
+        .sort((a, b) => Number(!!a.local) - Number(!!b.local) || Number(!!b.popular) - Number(!!a.popular) || Number(!!b.keyOptional) - Number(!!a.keyOptional) || (b.freeModels ?? 0) - (a.freeModels ?? 0));
     else if (filter === "connected") l = l.filter((p) => connected.includes(p));
     else if (filter !== "all") l = l.filter((p) => p.category === filter);
     return l;

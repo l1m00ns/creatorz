@@ -64,7 +64,7 @@ No account required — Claude Code and Codex on your machine are detected with 
 
 - **140+ tools**, every change visible live, each arriving in Studio as one undo step.
 - **Self-checking tools:** `render_views` (geometry/poses), `render_sound` (waveform, spectrogram, measurements), `render_effect` (frames across an effect's life) — the agent looks at its own work before calling it done.
-- **MCP server** (`creatorz --mcp`): external agents (Claude Code, Codex, OpenCode, Freebuff, Cursor, Cline, Windsurf…) drive the whole app; skills are MCP resources, prompts cover common jobs (build a game, design UI, exact image, borrow an asset…).
+- **MCP server** (`creatorz --mcp`): external agents (Claude Code, Codex, OpenCode, Cursor, Cline, Windsurf…) drive the whole app; skills are MCP resources, prompts cover common jobs (build a game, design UI, exact image, borrow an asset…).
 - **Bridges** (sidebar → Bridges) configure the agents already installed in one click, backing up the previous config file.
 - **Borrow between your models:** `borrow_list` inventories another Library model; `borrow_from_project` copies a part (voxels, shapes, children, pivots), a voxel region, an animation (tracks remapped) or a sound into the current build. The source is never modified.
 - **Skills:** bundled agent skills mirror the app ([`skills/`](skills)); custom `.zip`/folder skill packs import from Skills → Library and install into every agent workspace automatically; the opt-in **Lih Folt Vault V2** (~1.40 GB) adds 22 more.
