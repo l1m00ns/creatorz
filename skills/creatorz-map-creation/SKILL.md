@@ -35,9 +35,16 @@ Terrain API), **creatorz-environments** (voxel buildings), **creatorz-art-direct
    plazas, interiors, spawn, checkpoints, routes. Draw the plan in the
    brief before placing a single wall: zones, routes, landmarks.
 5. **Build a kit, then repeat it.** Houses, lamps, fences, stalls, trees:
-   design 2–4 variants of each family, then clone and vary (scale, tint,
-   rotation, mirror). A map made of unique one-offs always looks thrown
-   together; a map made of a kit with variation looks designed.
+   design 2–4 variants of each family **as Creatorz assets** (voxel /
+   low-poly / normal modules), judge each with `render_views`, send it in
+   with `send_to_studio`, then clone and vary placement (scale, tint,
+   rotation, mirror) with `studio_clone`/`studio_set`. A map made of unique
+   one-offs always looks thrown together; a map made of a kit with
+   variation looks designed. **Hard rule:** dressing is never forged from
+   raw Parts/Models in Studio — `studio_create` and `studio_run_luau`
+   refuse geometry classes, and the plugin refuses again. Only Terrain,
+   folders, tags, spawns and minimal structural slabs/roads the place
+   itself needs are placed directly.
 6. **Dress to the horizon.** Props, signage, windows with light behind
    them, litter, parked vehicles, distant silhouettes. The eye reads the
    far plane first; an empty horizon makes the whole map feel unfinished.
@@ -69,7 +76,8 @@ Terrain API), **creatorz-environments** (voxel buildings), **creatorz-art-direct
   piece belongs.
 - **Performance is part of the build, not cleanup.** Part count, triangle
   count, materials and lights are tracked while building
-  (creatorz-roblox-optimization): use `MeshPart`/models for repeated kits,
+  (creatorz-roblox-optimization): use Creatorz-sent MeshPart models for
+  repeated kits (never hand-forged Part piles),
   `CanCollide`/`CanQuery`/`CanTouch` off where nothing interacts, and keep
   far scenery low-detail.
 - **Test on the weakest device in spirit:** if the map is heavy, stream it

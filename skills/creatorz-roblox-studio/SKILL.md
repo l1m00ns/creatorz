@@ -16,7 +16,7 @@ Creatorz shows the Studio window live next to the chat, the place's explorer fol
 1. `studio_info`: place name, edit or test mode, selection, camera.
 2. **Understand the place.** `studio_explore` (services, then deeper where it matters), `studio_search` by name, class, tag or attribute, `studio_grep` for code, `studio_read_script` for what you will touch, `studio_inspect` for properties. Find the existing framework: where remotes live, how modules are required, naming, folders, whether the game uses a framework (Knit, a custom loader) or plain scripts. Follow it.
 3. **Plan** the change in terms of instances and scripts, server and client.
-4. **Build**: `studio_create` for instance trees (folders, remotes, GUIs, parts), `studio_write_script` for code, `studio_set` for property changes, `send_to_studio` for what Creatorz made.
+4. **Build**: `studio_create` for place plumbing (folders, remotes, GUIs, SpawnLocation), `studio_write_script` for code, `studio_set` for property changes, `send_to_studio` for every asset Creatorz made. **Never forge geometry in Studio**: Part/MeshPart/WedgePart/CornerWedgePart/UnionOperation/NegateOperation/Model creation through `studio_create` or `Instance.new` in `studio_run_luau` is refused by the tools and by the plugin. Assets are built in the Creatorz modules, judged with `render_views`, and sent in; then you place, clone, resize and wire them.
 5. **Test**: `studio_playtest` with probes, then `studio_output`. Fix and test again until clean.
 6. **Look** when it is visual: `studio_screenshot` (optionally `focus` on an instance).
 7. **Report** what changed, where, and anything the user must do (publish animations, allow HTTP, set API permissions).
@@ -52,11 +52,11 @@ Reads come back typed: `{t: "Vector3", v: [x, y, z]}`, `{t: "Enum", name: "Neon"
 | `studio_bounds` | World bounds of one instance (center, size, lowest/highest part) |
 | `studio_terrain` | Shape/read Terrain: `read` counts, `heights` grid, `fill_block`/`fill_ball`/`fill_cyl`, `clear`, `smooth`. One call per region/material, never per-voxel |
 | `studio_set` | Change properties, attributes, tags, name, parent of many instances in one call |
-| `studio_create` | Instance trees: `{class, name, parent, properties, attributes, tags, source, children}` |
+| `studio_create` | Instance trees: `{class, name, parent, properties, attributes, tags, source, children}` — place plumbing only (folders, GUI, remotes, scripts, SpawnLocation). Geometry classes (Part, MeshPart, WedgePart, CornerWedgePart, UnionOperation, NegateOperation, Model) are refused anywhere in the tree |
 | `studio_clone`, `studio_delete` | As named; one undo brings things back |
 | `studio_read_script` | Source as the editor shows it, whole or a line range |
 | `studio_write_script` | Create or change a Script, LocalScript or ModuleScript: `source` for the whole file or `edits` (`find`/`replace`) for exact replacements. Missing scripts are created at the path. Open editor tabs update. |
-| `studio_run_luau` | Run Luau in the editor with plugin permissions; returns prints, the returned value and errors with a traceback. One undo step. |
+| `studio_run_luau` | Run Luau in the editor with plugin permissions; returns prints, the returned value and errors with a traceback. One undo step. Refuses `Instance.new` of Part/MeshPart/WedgePart/CornerWedgePart/UnionOperation/NegateOperation/Model — measurements and bulk edits of existing instances only |
 | `studio_playtest` | Start a play (`mode: "play"`, with a character) or run (`"run"`, server only) test for `duration` seconds with `server_code` and `client_code` probes |
 | `studio_output` | The Output window: edit, server and client messages, filter by level, source, text |
 | `studio_screenshot` | Picture of the Studio window, optionally after framing an instance |
@@ -85,6 +85,10 @@ The user can attach model files in the chat (`.rbxm`, `.rbxmx`, `.glb`, `.gltf`,
 - `.obj` / `.stl` / `.ply`: converted into this project (normalized to 32 grid units), then sent like any imported model.
 
 After the import, verify with `studio_search`/`studio_inspect` or a screenshot and report where the model landed. If it needed an Open Cloud key and there is none, say so plainly and name the setting (Creatorz → Roblox Studio → Open Cloud key).
+
+## Assets only through Creatorz modules (hard rule)
+
+Every visual asset — character, creature, prop, weapon, vehicle, building, tree, decoration — is built in the Creatorz studios (voxel / low-poly / normal), judged with `render_views`, and brought into Studio with `send_to_studio` (or `studio_import_animation` / `studio_import_file` for a file the user provided; never write a model file yourself to route around this). Forging geometry in Studio is forbidden and refused at three levels: the agent gates, the tool layer (`studio_create` rejects geometry classes anywhere in the tree, `studio_run_luau` rejects `Instance.new` of those classes before anything is sent), and the plugin itself (2.1.1). Placement is not forging: `studio_set`, `studio_clone`, `studio_tags` and `studio_bounds` move, resize, clone and wire what Creatorz sent. Terrain (`studio_terrain`), scripts, remotes, GUI, folders and SpawnLocation stay allowed directly. Playtest probes may spawn throwaway instances to measure behaviour; they never count as the built asset. A prop or model assembled from raw Parts in this place is a failed answer even if it renders — rebuild it in Creatorz instead.
 
 ## studio_run_luau
 Runs in the editor DataModel, not in a game: there are no players and `RunService:IsRunning()` is false. It is for setup and measurement:

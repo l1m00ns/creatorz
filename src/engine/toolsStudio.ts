@@ -20,6 +20,21 @@ async function needConnection() {
   if (!useStudioLink.getState().status.connected) throw new Error("Roblox Studio is not connected. Ask the user to connect it from Roblox in the Creatorz sidebar: Plugins tab in Studio, then Creatorz, then the code.");
 }
 
+/** Hard policy: visual geometry is only ever built in the Creatorz modules, never forged as raw Parts/Models in Studio. Terrain, folders, GUI, remotes, scripts and SpawnLocation (place plumbing) stay allowed; props and models made of raw Parts do not. */
+const GEO_CLASSES = new Set(["Part", "MeshPart", "WedgePart", "CornerWedgePart", "UnionOperation", "NegateOperation", "Model"]);
+const GEO_POLICY = "Blocked by Creatorz policy: assets must be built with the Creatorz modules (voxel / low-poly / normal), never forged as raw Parts or Models in Studio. Build the asset in Creatorz, judge it with render_views, then bring it in with send_to_studio (or studio_import_animation / studio_import_file for a file the user provided). Terrain (studio_terrain), scripts, remotes, GUI, folders and SpawnLocation stay allowed; hand-made part models do not.";
+
+function itemHasGeometry(item: { class?: string; children?: unknown[] }): string | null {
+  if (item.class && GEO_CLASSES.has(item.class)) return item.class;
+  for (const child of item.children ?? []) {
+    const hit = itemHasGeometry(child as { class?: string; children?: unknown[] });
+    if (hit) return hit;
+  }
+  return null;
+}
+
+const LUA_GEO_RE = /Instance\.new\(\s*["'](Part|MeshPart|WedgePart|CornerWedgePart|UnionOperation|NegateOperation|Model)["']/;
+
 const pretty = (v: unknown) => (typeof v === "string" ? v : JSON.stringify(v, null, 1));
 
 /** One tool that forwards to one plugin method. */
@@ -113,7 +128,23 @@ export const STUDIO_TOOLS: ToolDef[] = [
     ),
     { summarize: (a) => `${a.edits?.length ?? 0} edit(s)` },
   ),
-  rpcTool("studio_create", "Create instances", "Create instances with their properties and children, for example a folder of RemoteEvents or a whole GUI tree.", "create", obj({ items: arr(ITEM, "Instances") }, ["items"]), { summarize: (a) => a.items?.map((i: { name?: string; class: string }) => i.name ?? i.class).join(", ") }),
+  {
+    name: "studio_create",
+    title: "Create instances",
+    category: "studio",
+    mutates: false,
+    description: "Create instances with their properties and children, for example a folder of RemoteEvents or a whole GUI tree. NEVER for geometry: Part, MeshPart, WedgePart, CornerWedgePart, UnionOperation, NegateOperation and Model are refused (anywhere in the tree, children included) — assets are built in the Creatorz modules and arrive with send_to_studio. Folders, GUI, remotes, scripts, values, sounds and SpawnLocation stay allowed.",
+    schema: obj({ items: arr(ITEM, "Instances") }, ["items"]),
+    run: async (a) => {
+      for (const item of a.items ?? []) {
+        const hit = itemHasGeometry(item);
+        if (hit) throw new Error(`${GEO_POLICY} Refused class: ${hit}.`);
+      }
+      await needConnection();
+      return pretty(await studioRpc("create", a ?? {}));
+    },
+    summarize: (a: any) => a.items?.map((i: { name?: string; class: string }) => i.name ?? i.class).join(", "),
+  },
   rpcTool("studio_delete", "Delete instances", "Delete instances. One undo in Studio brings them back.", "delete", obj({ paths: arr(str(PATH), "Paths") }, ["paths"]), { summarize: (a) => a.paths?.join(", ") }),
   rpcTool("studio_clone", "Clone instance", "Clone an instance, optionally elsewhere or several times.", "clone", obj({ path: str(PATH), parent: str("Parent of the copies"), count: int("Copies (default 1)"), name: str("Name of the copies") }, ["path"]), { summarize: (a) => a.path }),
   rpcTool(
@@ -141,14 +172,20 @@ export const STUDIO_TOOLS: ToolDef[] = [
     ),
     { summarize: (a) => a.path },
   ),
-  rpcTool(
-    "studio_run_luau",
-    "Run Luau in Studio",
-    "Run Luau in Studio with a plugin's permissions: any service, any instance, `plugin` included. Returns what it printed, returned and raised. The whole run is one undo step. Use it for anything no other tool does, such as bulk changes and measuring the place. This code runs in the editor, not in the game: to test game code use studio_playtest.",
-    "run",
-    obj({ code: str("Luau source. `return` a value to read it back."), timeout: num("Seconds to wait for the result (default 30)"), undoable: bool("Wrap it in one undo step (default true)") }, ["code"]),
-    { timeout: 290_000, summarize: (a) => String(a.code ?? "").split("\n")[0].slice(0, 60) },
-  ),
+  {
+    name: "studio_run_luau",
+    title: "Run Luau in Studio",
+    category: "studio",
+    mutates: false,
+    description: "Run Luau in Studio with a plugin's permissions: any service, any instance, `plugin` included. Returns what it printed, returned and raised. The whole run is one undo step. Use it for measurements, bulk edits of existing instances and place plumbing. FORGE IS REFUSED: code creating Part/MeshPart/WedgePart/CornerWedgePart/UnionOperation/NegateOperation/Model via Instance.new never reaches Studio — build assets in the Creatorz modules and send_to_studio. This code runs in the editor, not in the game: to test game code use studio_playtest.",
+    schema: obj({ code: str("Luau source. `return` a value to read it back."), timeout: num("Seconds to wait for the result (default 30)"), undoable: bool("Wrap it in one undo step (default true)") }, ["code"]),
+    run: async (a) => {
+      if (LUA_GEO_RE.test(String(a.code ?? ""))) throw new Error(GEO_POLICY);
+      await needConnection();
+      return pretty(await studioRpc("run", a ?? {}, 290_000));
+    },
+    summarize: (a: any) => String(a.code ?? "").split("\n")[0].slice(0, 60),
+  },
   rpcTool(
     "studio_playtest",
     "Play test",

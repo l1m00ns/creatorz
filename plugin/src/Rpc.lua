@@ -78,7 +78,7 @@ function Rpc.info()
 		mode = RunService:IsRunMode() and "run" or (RunService:IsRunning() and "play" or "edit"),
 		selection = selected,
 		camera = camera and Values.encode(camera.CFrame) or nil,
-		version = "2.1.0",
+		version = "2.1.1",
 		pluginName = pluginRef and pluginRef.Name or nil,
 	}
 end
@@ -287,6 +287,24 @@ function Rpc.set(p)
 	return { edited = done, problems = problems }
 end
 
+-- Hard policy: visual geometry is only built in the Creatorz modules and arrives through the tree/asset jobs.
+-- Creating raw Parts/Models here (or forging them in run code) is refused, whatever the caller.
+local GEO_CLASSES = { Part = true, MeshPart = true, WedgePart = true, CornerWedgePart = true, UnionOperation = true, NegateOperation = true, Model = true }
+local GEO_POLICY = "Blocked by Creatorz policy: assets must be built with the Creatorz modules (voxel / low-poly / normal), never forged as raw Parts or Models in Studio. Build the asset in Creatorz, judge it with render_views, then bring it in with send_to_studio. Terrain, scripts, remotes, GUI, folders and SpawnLocation stay allowed; hand-made part models do not."
+
+local function itemHasGeometry(item)
+	if item.class and GEO_CLASSES[item.class] then
+		return item.class
+	end
+	for _, child in ipairs(item.children or {}) do
+		local hit = itemHasGeometry(child)
+		if hit then
+			return hit
+		end
+	end
+	return nil
+end
+
 local function make(item, problems)
 	local inst = Instance.new(item.class)
 	if item.name then
@@ -303,6 +321,12 @@ local function make(item, problems)
 end
 
 function Rpc.create(p)
+	for _, item in ipairs(p.items or {}) do
+		local hit = itemHasGeometry(item)
+		if hit then
+			error(GEO_POLICY .. " Refused class: " .. hit, 0)
+		end
+	end
 	local problems = {}
 	local paths = {}
 	recorded("Create", function()
@@ -430,6 +454,9 @@ function Rpc.script_write(p)
 end
 
 function Rpc.run(p)
+	if p.code and (p.code:find('Instance%.new%(%s*["\'](Part|MeshPart|WedgePart|CornerWedgePart|UnionOperation|NegateOperation|Model)["\']')) then
+		error(GEO_POLICY, 0)
+	end
 	local function go()
 		return Runner.run(p.code, p.timeout or 30)
 	end

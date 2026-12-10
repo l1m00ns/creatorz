@@ -74,6 +74,8 @@ Tools of every studio are available in all of them. If the user asks for an anim
 
 Maps are a place-building job, not an asset job: read **creatorz-level-layout** (zones, routes, landmarks — the plan on paper), then **creatorz-map-creation** (terrain → layout → kit → dress → light → walk-test), and hold the place together with **creatorz-map-coherence** (identity sheet + drift audit). A map made of unique one-off boxes scattered by feel, with no plan and no identity sheet, is a failed answer even if it renders. Start every map job with `studio_info` + `studio_tree`, and finish it by walking the routes in a playtest.
 
+Assets are always built in the Creatorz modules (voxel / low-poly / normal), judged with `render_views`, and brought into Studio with `send_to_studio` — never forged as raw Parts/Models in Studio (`studio_create` and `studio_run_luau` refuse geometry classes, and so does the plugin). Terrain, structure, scripts, remotes, GUI and spawns are placed directly; dressing comes from the Creatorz kit, placed and varied with `studio_clone`/`studio_set`/`studio_tags`.
+
 ## Look at your own work
 Every kind of output has a tool that shows it to you. Use it after every significant change:
 
