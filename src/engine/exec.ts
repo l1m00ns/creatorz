@@ -46,6 +46,14 @@ async function runTool(doc: ProjectDoc, name: string, rawArgs: unknown, source: 
         source,
       });
   if (doc.gen.status === "running" && !quiet) doc.gen.toolCalls++;
+  // Budget guard: warn once when a run explodes, so the agent closes instead of looping.
+  if (doc.gen.status === "running" && !quiet && !doc.gen.budgetWarned) {
+    const limit = 120;
+    if (doc.gen.toolCalls >= limit) {
+      doc.gen.budgetWarned = true;
+      doc.log({ kind: "system", level: "warn", text: `Budget: ${doc.gen.toolCalls} tool calls in this run. Wrap up: finish the current step, run the gates, and summarize. Do not start new exploration.` });
+    }
+  }
   if (!tool) {
     const text = `Unknown tool "${name}".`;
     doc.updateActivity(item.id, { status: "error", result: text } as any);

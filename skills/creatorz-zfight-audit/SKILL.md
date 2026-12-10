@@ -7,7 +7,7 @@ description: "Audit a mesh model for coplanar faces that z-fight (flicker), and 
 
 Two surfaces in **exactly the same plane** fight for every pixel: the depth
 buffer flips between them and the surface shimmers/flickers, worst at glancing
-angles and in экспорт renders.
+angles and in export renders.
 
 ## How to run the audit
 

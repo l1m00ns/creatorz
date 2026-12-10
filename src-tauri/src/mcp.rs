@@ -18,14 +18,16 @@ Coordinates: Y up, the asset FRONT faces -Z, its RIGHT side is +X; voxel (x,y,z)
 Workflow: get_scene -> set_project_info -> log_progress -> blockout (box/sphere/cylinder/tube/blueprint or add_shapes) -> details (paint_surface/pixel_art/create_texture/apply_texture) -> \
 colours (recolor/gradient/noise_texture/auto_shade) -> rig (create_part/duplicate_part mirror/update_part pivot) -> animate (animation_preset + set_keyframes) -> render_views to judge -> export_asset only when asked.\n\
 \n## Roblox Studio\n\
-The user's Studio is connected through the Creatorz plugin: studio_info, studio_tree, studio_read_script, studio_write_script, studio_set, studio_create, studio_run_luau, studio_playtest, studio_output, studio_screenshot. Read before changing, test after writing, and use playtest/screenshot to judge the result.\n\
+The user's Studio is connected through the Creatorz plugin: studio_info, studio_tree, studio_read_script, studio_write_script, studio_set, studio_create, studio_run_luau, studio_playtest, studio_output, studio_screenshot. Cheap scans first: studio_outline (counts by class/material/tag, bounds, heavy folders) and studio_place_audit (spawns, misplaced scripts, unanchored parts, tiny parts, non-colliding ground slabs, empty GUI text, terrain variance) map a place in one call before dozens of reads. studio_terrain shapes/reads Terrain (fill_block/ball/cyl, clear, smooth, heights, material counts), studio_bounds measures one instance, studio_tags lists or bulk-edits CollectionService tags, studio_open_script opens code in the editor, studio_wire_animations registers AnimSaves clips onto a rig. Read before changing, test after writing, and use playtest/screenshot to judge the result.\n\
 Animations authored in Creatorz are imported with studio_import_animation (exact KeyframeSequences, never re-created with code). Assets and effects go in with send_to_studio. Interfaces are built with CreatorzUI (studio_ui_kit).\n\
 \n## The user's Roblox account\n\
 account_status, account_cloud, account_publish_place, account_upload_asset, account_datastore and account_asset_info act on the user's real account through Open Cloud with the key the user connected. Read first, use dry_run to show an exact destructive request, never invent ids, and report the status and what changed. The key's scopes are the limit.\n\
 \n## Designz\n\
 designz_list, designz_add, designz_update, designz_block, designz_fonts, designz_icons, designz_align, designz_export build a 1280x720 interface artboard with gradients, shadows, glows, 1,600+ Lucide icons and 30 interface blocks, then hand it to Studio with CreatorzUI.\n\
+\n## Maps and coherence\n\
+For any map, place, city, hub, stage or level: read creatorz://skill/creatorz-level-layout (the one-page plan: zones, ranked routes, landmarks, budget), creatorz://skill/creatorz-map-creation (terrain first, then blockout, kit dressing, lighting, walk-test) and creatorz://skill/creatorz-map-coherence (identity sheet: palette, materials, scale anchors, fog/light, signage, audio — plus the drift audit). Build from a small kit of repeated variants, never unique one-off boxes; adapt every borrowed/generated asset to the identity sheet before placing it. Prove the map by walking its routes in studio_playtest and run the drift audit before calling it done.\n\
 \n## Skills and protocol\n\
-The Creatorz skills are MCP resources: read creatorz://skill/creatorz-workflow first, then the skill for the job (creatorz-roblox-ui, creatorz-roblox-scripting, creatorz-animation, creatorz-designz, creatorz-quality-review...). Prompts are available for common jobs. Batch related tool calls, render once per phase, and keep two short sentences between phases.\n\
+The Creatorz skills are MCP resources: read creatorz://skill/creatorz-workflow first, then the skill for the job (creatorz-roblox-ui, creatorz-roblox-scripting, creatorz-animation, creatorz-designz, creatorz-quality-review, creatorz-level-layout, creatorz-map-creation, creatorz-map-coherence...). Prompts are available for common jobs. Batch related tool calls, render once per phase, and keep two short sentences between phases.\n\
 \n## My Stuff, Picturz, skills and the vault\n\
 The user keeps notes, imported packs (SFX, asset packs), Picturz renders and custom skill packs in My Stuff. mystuff_list, mystuff_search and mystuff_read explore them (notes, packs, projects, picturz); notes_manage creates/updates/deletes notes; packs_manage lists or removes packs; pack_use_audio puts a real pack audio file into Soundz.\n\
 Picturz renders EXACT images from a declarative JSON scene spec (canvas, no SVG): picturz_generate with a `spec` (+ preset) — iterate until pixel-right, the returned image shows the result. picturz_list shows past renders. picturz_forgegui and forgegui_account use the user's ForgeGUI key (Settings -> ForgeGUI) for AI generations; without a key use picturz_generate.\n\
@@ -261,6 +263,12 @@ fn prompts() -> Value {
             "arguments": [{ "name": "source", "description": "Path to the .zip pack or the skills folder", "required": true }]
         },
         {
+            "name": "build-map",
+            "title": "Build a complete, coherent map",
+            "description": "Plan the layout (zones, routes, landmarks), build from a prop kit with one identity (palette, materials, scale, light), then prove it by walking the routes and running the coherence audit.",
+            "arguments": [{ "name": "brief", "description": "What the map must be: theme/era, zones, size, must-have landmarks", "required": true }]
+        },
+        {
             "name": "account-task",
             "title": "Do something on the Roblox account",
             "description": "Publish, upload, read data or change an experience through Open Cloud, with the user approving every change.",
@@ -289,7 +297,7 @@ fn prompt_messages(name: &str, args: &Value) -> Option<(&'static str, String)> {
         "audit-place" => Some((
             "Audit and fix the open place",
             format!(
-                "Audit the place connected to Creatorz{}, fix what is broken and prove the fixes.\n\nRead creatorz://skill/creatorz-quality-review and creatorz://skill/creatorz-roblox-scripting. Read the tree, every script and the output, list the real problems by severity, then fix them with the narrowest tool. Test with studio_playtest and look with studio_screenshot. Report each fix and its evidence.",
+                "Audit the place connected to Creatorz{}, fix what is broken and prove the fixes.\n\nRead creatorz://skill/creatorz-quality-review and creatorz://skill/creatorz-roblox-scripting. Start with studio_outline and studio_place_audit for the cheap map, then read the tree, the relevant scripts and the output, list the real problems by severity, then fix them with the narrowest tool. Test with studio_playtest and look with studio_screenshot. Report each fix and its evidence.",
                 if arg("focus").is_empty() { String::new() } else { format!(" (focus: {})", arg("focus")) }
             ),
         )),
@@ -319,6 +327,13 @@ fn prompt_messages(name: &str, args: &Value) -> Option<(&'static str, String)> {
             format!(
                 "Import this skill pack into Creatorz: {}\n\nCall skills_import_pack with zip_path (a .zip) or folder (a local folder of skill subfolders with SKILL.md). Then skills_list_custom to see what installed, and skills_read on each new skill so you follow its workflow. Report the installed ids and anything that looked broken.",
                 arg("source")
+            ),
+        )),
+        "build-map" => Some((
+            "Build a complete, coherent Roblox map from a brief",
+            format!(
+                "Build this map in the place connected to Creatorz: {}\n\nRead creatorz://skill/creatorz-level-layout, creatorz://skill/creatorz-map-creation and creatorz://skill/creatorz-map-coherence first, then start with studio_info and studio_tree. Write the one-page plan (zones, ranked routes, landmarks, budget) and the identity sheet (theme, palette of 3-5 materials + 1 accent, silhouette language, scale anchors, light/fog, sound identity) before placing geometry. Follow the place's existing folder/material conventions. Shape the terrain, block out the districts and routes, dress them from a small kit of 2-4 variants per prop family (clone and vary scale/tint/rotation/mirror — never unique one-offs in a row, never the same prop twice in a row at the same scale/rotation/tint). Adapt every Creatorz/Marketplace/generated asset to the identity sheet (retint, material family, rescale to the anchors, rename) before placing it. No coplanar faces between roads/pavements/bases (offset 0.02-0.05 studs); static geometry anchored; collision intent visible (fences/hedges/kerbs behind invisible walls). Finish with lighting/atmosphere and audio zones, then PROVE it: studio_playtest walking spawn -> landmark -> objective -> back on every ranked route, studio_screenshot from spawn and each zone entrance, and the creatorz-map-coherence drift audit (material census, scale pass, kit discipline, signage, one atmosphere, walk test). Fix every failed audit item or name its exact location in the report. Do not stop at a grey blockout.",
+                arg("brief")
             ),
         )),
         "account-task" => Some((

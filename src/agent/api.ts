@@ -51,6 +51,8 @@ async function runAnyTool(doc: ProjectDoc, name: string, input: unknown, disable
     try {
       if (a.name && disabled.includes(a.name)) throw new Error("This skill is disabled by the user");
       const text = readSkill(String(a.name), a.file);
+      const skillId = String(a.name);
+      doc.gen.skillsRead = [...new Set([...(doc.gen.skillsRead ?? []), skillId])];
       doc.updateActivity(item.id, { status: "ok" });
       return { text };
     } catch (e) {

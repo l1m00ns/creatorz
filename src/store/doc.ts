@@ -79,6 +79,10 @@ export interface GenState {
   tokensOut?: number;
   checkpoint?: number;
   costUsd?: number;
+  /** Skills read during this run (read_skill), for the structured run summary */
+  skillsRead?: string[];
+  /** One-shot guards already fired this run */
+  budgetWarned?: boolean;
 }
 
 export interface Flash {

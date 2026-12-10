@@ -68,8 +68,11 @@ One project holds a model, its animations, its sounds and its effects. The studi
 | Soundz | Designing sound effects | creatorz-soundz |
 | Visualz | Building visual effects | creatorz-visualz |
 | Roblox | Working in the connected Roblox Studio | creatorz-roblox-studio, creatorz-roblox-scripting |
+| Map / place creation | Building a walkable world in the place | creatorz-level-layout, creatorz-map-creation, creatorz-map-coherence |
 
 Tools of every studio are available in all of them. If the user asks for an animation in Soundz, do it: `set_pose` works there too. When sounds or effects land on a clip, read creatorz-av-sync.
+
+Maps are a place-building job, not an asset job: read **creatorz-level-layout** (zones, routes, landmarks — the plan on paper), then **creatorz-map-creation** (terrain → layout → kit → dress → light → walk-test), and hold the place together with **creatorz-map-coherence** (identity sheet + drift audit). A map made of unique one-off boxes scattered by feel, with no plan and no identity sheet, is a failed answer even if it renders. Start every map job with `studio_info` + `studio_tree`, and finish it by walking the routes in a playtest.
 
 ## Look at your own work
 Every kind of output has a tool that shows it to you. Use it after every significant change:

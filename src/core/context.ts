@@ -12,7 +12,7 @@ export interface AgentContext {
   sessions: { claude?: string; codex?: string; opencode?: string };
   sessionModels: { claude?: string; codex?: string; opencode?: string };
   updatedAt: number;
-  lastRun?: { status: "done" | "error" | "cancelled" | "interrupted"; label: string; at: number };
+  lastRun?: { status: "done" | "error" | "cancelled" | "interrupted"; label: string; at: number; toolCalls?: number; durationMs?: number; error?: string; skills?: string[] };
 }
 
 export const CONTEXT_LIMITS = { entries: 24, entryChars: 1600, totalChars: 16000, notesChars: 4000, promptChars: 10000 };
@@ -45,7 +45,15 @@ export function normalizeContext(value: unknown): AgentContext {
   }
   const last = record(raw.lastRun);
   if (["done", "error", "cancelled", "interrupted"].includes(String(last.status)) && typeof last.label === "string") {
-    ctx.lastRun = { status: last.status as NonNullable<AgentContext["lastRun"]>["status"], label: last.label.slice(0, 200), at: typeof last.at === "number" && Number.isFinite(last.at) ? last.at : 0 };
+    ctx.lastRun = {
+      status: last.status as NonNullable<AgentContext["lastRun"]>["status"],
+      label: last.label.slice(0, 200),
+      at: typeof last.at === "number" && Number.isFinite(last.at) ? last.at : 0,
+      ...(typeof last.toolCalls === "number" && Number.isFinite(last.toolCalls) ? { toolCalls: Math.max(0, Math.floor(last.toolCalls)) } : {}),
+      ...(typeof last.durationMs === "number" && Number.isFinite(last.durationMs) ? { durationMs: Math.max(0, Math.floor(last.durationMs)) } : {}),
+      ...(typeof last.error === "string" && last.error.trim() ? { error: last.error.slice(0, 300) } : {}),
+      ...(Array.isArray(last.skills) ? { skills: last.skills.filter((s): s is string => typeof s === "string" && !!s).slice(0, 8).map((s) => s.slice(0, 80)) } : {}),
+    };
   }
   trimContext(ctx);
   return ctx;

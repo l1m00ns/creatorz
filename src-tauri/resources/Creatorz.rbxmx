@@ -845,7 +845,7 @@ function Rpc.info()
 		mode = RunService:IsRunMode() and "run" or (RunService:IsRunning() and "play" or "edit"),
 		selection = selected,
 		camera = camera and Values.encode(camera.CFrame) or nil,
-		version = "2.0.2",
+		version = "2.1.0",
 		pluginName = pluginRef and pluginRef.Name or nil,
 	}
 end
@@ -1528,6 +1528,381 @@ function Rpc.playtest(p)
 	local run = p.mode == "run" and StudioTestService.ExecuteRunModeAsync or StudioTestService.ExecutePlayModeAsync
 	local result = run(StudioTestService, args)
 	return { seconds = math.round((os.clock() - started) * 10) / 10, result = Values.encode(result) }
+end
+
+-- ------------------------------------------------------------------ scans
+-- Bounded helpers for the cheap-scan tools (outline / audit): one pass, capped,
+-- yielding so a huge place never freezes Studio.
+local function round1(v)
+	return math.round(v * 10) / 10
+end
+
+local function vec(v)
+	return { round1(v.X), round1(v.Y), round1(v.Z) }
+end
+
+local function topList(counts, n)
+	local rows = {}
+	for key, c in pairs(counts) do
+		table.insert(rows, { key = key, count = c })
+	end
+	table.sort(rows, function(a, b)
+		return a.count > b.count
+	end)
+	local out = {}
+	for i = 1, math.min(n, #rows) do
+		out[i] = rows[i]
+	end
+	return out
+end
+
+local function sampleRay(x, z, fromY)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = {}
+	local hit = Workspace:Raycast(Vector3.new(x, fromY, z), Vector3.new(0, -2000, 0), params)
+	return hit and hit.Position.Y or nil
+end
+
+-- One cheap pass over a subtree: counts by class / material / tag, bounds, heavy
+-- folders. Call this BEFORE dozens of reads on an unknown place.
+function Rpc.outline(p)
+	local root = p.path and Values.resolve(p.path) or Workspace
+	local maxScan = math.clamp(p.max or 60000, 1000, 200000)
+	local classes, materials, tags = {}, {}, {}
+	local scanned, parts, unanchored = 0, 0, 0
+	local lo, hi = Vector3.new(math.huge, math.huge, math.huge), Vector3.new(-math.huge, -math.huge, -math.huge)
+	local truncated = false
+	for _, inst in ipairs(root:GetDescendants()) do
+		scanned += 1
+		if scanned > maxScan then
+			truncated = true
+			break
+		end
+		if scanned % 4000 == 0 then
+			task.wait()
+		end
+		classes[inst.ClassName] = (classes[inst.ClassName] or 0) + 1
+		for _, tag in ipairs(inst:GetTags()) do
+			tags[tag] = (tags[tag] or 0) + 1
+		end
+		if inst:IsA("BasePart") then
+			parts += 1
+			local ok, mat = pcall(function()
+				return inst.Material.Name
+			end)
+			if ok then
+				materials[mat] = (materials[mat] or 0) + 1
+			end
+			if not inst.Anchored then
+				unanchored += 1
+			end
+			local half = inst.Size / 2
+			lo = Vector3.new(math.min(lo.X, inst.Position.X - half.X), math.min(lo.Y, inst.Position.Y - half.Y), math.min(lo.Z, inst.Position.Z - half.Z))
+			hi = Vector3.new(math.max(hi.X, inst.Position.X + half.X), math.max(hi.Y, inst.Position.Y + half.Y), math.max(hi.Z, inst.Position.Z + half.Z))
+		end
+	end
+	local heavy = {}
+	local kids = root:GetChildren()
+	for i = 1, math.min(60, #kids) do
+		local k = kids[i]
+		table.insert(heavy, { path = Values.pathOf(k), name = k.Name, class = k.ClassName, descendants = #k:GetDescendants() })
+	end
+	table.sort(heavy, function(a, b)
+		return a.descendants > b.descendants
+	end)
+	local bounds = nil
+	if parts > 0 then
+		bounds = { min = vec(lo), max = vec(hi), size = vec(hi - lo) }
+	end
+	return {
+		path = Values.pathOf(root),
+		scanned = scanned,
+		truncated = truncated,
+		parts = parts,
+		unanchored = unanchored,
+		classes = topList(classes, 15),
+		materials = topList(materials, 12),
+		tags = topList(tags, 12),
+		heaviest = heavy,
+		bounds = bounds,
+	}
+end
+
+-- World bounds of one instance (Model bounding box + lowest/highest part).
+function Rpc.bounds(p)
+	local inst = Values.resolve(p.path)
+	local center, size
+	if inst:IsA("Model") then
+		local cf, s = inst:GetBoundingBox()
+		center, size = cf.Position, s
+	elseif inst:IsA("BasePart") then
+		center, size = inst.Position, inst.Size
+	else
+		local parent = inst:FindFirstAncestorWhichIsA("BasePart")
+		center, size = parent and parent.Position or Vector3.zero, parent and parent.Size or Vector3.one
+	end
+	local lo, hi, parts, lowest, highest = nil, nil, 0, nil, nil
+	local minY, maxY = math.huge, -math.huge
+	local cap = 4000
+	for _, d in ipairs(inst:GetDescendants()) do
+		if d:IsA("BasePart") then
+			parts += 1
+			if parts <= cap then
+				local half = d.Size / 2
+				local mn = d.Position - half
+				local mx = d.Position + half
+				lo = lo and Vector3.new(math.min(lo.X, mn.X), math.min(lo.Y, mn.Y), math.min(lo.Z, mn.Z)) or mn
+				hi = hi and Vector3.new(math.max(hi.X, mx.X), math.max(hi.Y, mx.Y), math.max(hi.Z, mx.Z)) or mx
+				if mn.Y < minY then
+					minY, lowest = mn.Y, Values.pathOf(d)
+				end
+				if mx.Y > maxY then
+					maxY, highest = mx.Y, Values.pathOf(d)
+				end
+			end
+		end
+	end
+	return {
+		path = Values.pathOf(inst),
+		class = inst.ClassName,
+		center = vec(center),
+		size = vec(size),
+		min = lo and vec(lo) or nil,
+		max = hi and vec(hi) or nil,
+		parts = parts,
+		lowest = lowest,
+		highest = highest,
+	}
+end
+
+-- CollectionService tags: list counts, add/remove/set on many paths at once.
+function Rpc.tags(p)
+	local op = p.op or "list"
+	if op == "list" then
+		local out = {}
+		for _, tag in ipairs(CollectionService:GetAllTags()) do
+			local list = CollectionService:GetTagged(tag)
+			table.insert(out, { tag = tag, count = #list })
+		end
+		table.sort(out, function(a, b)
+			return a.count > b.count
+		end)
+		return { tags = out }
+	end
+	return recorded("Tags", function()
+		local done = 0
+		for _, path in ipairs(p.paths or {}) do
+			local inst = Values.resolve(path)
+			if op == "add" then
+				for _, tag in ipairs(p.tags or {}) do
+					inst:AddTag(tag)
+				end
+			elseif op == "remove" then
+				for _, tag in ipairs(p.tags or {}) do
+					inst:RemoveTag(tag)
+				end
+			elseif op == "set" then
+				for _, tag in ipairs(inst:GetTags()) do
+					inst:RemoveTag(tag)
+				end
+				for _, tag in ipairs(p.tags or {}) do
+					inst:AddTag(tag)
+				end
+			else
+				error("op must be list, add, remove or set")
+			end
+			done += 1
+		end
+		return { edited = done, op = op }
+	end)
+end
+
+-- Terrain shaping and reading. One call per region/material, never per voxel:
+-- fill_block / fill_ball / fill_cyl / clear / read (material counts) / heights.
+function Rpc.terrain(p)
+	local Terrain = Workspace.Terrain
+	local op = p.op or "read"
+	local function material(name)
+		local ok, m = pcall(function()
+			return Enum.TerrainMaterial[name or "Grass"]
+		end)
+		if not ok or not m then
+			error("Unknown terrain material " .. tostring(name) .. ". Use Grass, Ground, Mud, Sand, Rock, Snow, Ice, Water, WoodPlanks, LeafPlants, Glacier, Pavement, Brick, Metal, Fabric, Air...")
+		end
+		return m
+	end
+	local function v3(a, fallback)
+		a = a or fallback
+		return Vector3.new(a[1] or 0, a[2] or 0, a[3] or 0)
+	end
+	if op == "read" then
+		local center = v3(p.center, { 0, 0, 0 })
+		local size = v3(p.size, { 64, 32, 64 })
+		local region = Region3.new(center - size / 2, center + size / 2):ExpandToGrid(4)
+		local mats, _occ = Terrain:ReadVoxels(region, 4)
+		local counts = {}
+		local total = 0
+		for x, plane in pairs(mats) do
+			for y, row in pairs(plane) do
+				for z, m in pairs(row) do
+					local key = m.Name
+					counts[key] = (counts[key] or 0) + 1
+					total += 1
+				end
+			end
+		end
+		return { op = op, materials = topList(counts, 20), voxels = total, resolution = 4 }
+	end
+	if op == "heights" then
+		local c = v3(p.center, { 0, 0, 0 })
+		local size = v3(p.size, { 64, 0, 64 })
+		local nx = math.clamp(p.nx or 9, 2, 33)
+		local nz = math.clamp(p.nz or 9, 2, 33)
+		local fromY = p.from_y or 500
+		local rows, lo, hi = {}, math.huge, -math.huge
+		for iz = 0, nz - 1 do
+			local row = {}
+			for ix = 0, nx - 1 do
+				local x = c.X - size.X / 2 + size.X * ix / math.max(1, nx - 1)
+				local z = c.Z - size.Z / 2 + size.Z * iz / math.max(1, nz - 1)
+				local y = sampleRay(x, z, fromY)
+				row[ix + 1] = y and round1(y) or nil
+				if y then
+					lo, hi = math.min(lo, y), math.max(hi, y)
+				end
+			end
+			table.insert(rows, row)
+		end
+		return { op = op, rows = rows, nx = nx, nz = nz, min = lo == math.huge and nil or round1(lo), max = hi == -math.huge and nil or round1(hi) }
+	end
+	return recorded("Terrain", function()
+		local center = v3(p.center, { 0, 0, 0 })
+		if op == "fill_block" then
+			local size = v3(p.size, { 16, 8, 16 })
+			local cf = CFrame.new(center)
+			if p.rotation then
+				cf = cf * CFrame.Angles(math.rad(p.rotation[1] or 0), math.rad(p.rotation[2] or 0), math.rad(p.rotation[3] or 0))
+			end
+			Terrain:FillBlock(cf, size, material(p.material))
+		elseif op == "fill_ball" then
+			Terrain:FillBall(center, p.radius or 8, material(p.material))
+		elseif op == "fill_cyl" then
+			Terrain:FillCyl(CFrame.new(center), p.height or 8, material(p.material))
+		elseif op == "clear" then
+			local size = v3(p.size, { 16, 8, 16 })
+			Terrain:FillBlock(CFrame.new(center), size, Enum.TerrainMaterial.Air)
+		else
+			local ok, err = pcall(function()
+				Terrain:SmoothRegions()
+			end)
+			if not ok then
+				error("Unknown terrain op " .. tostring(op))
+			end
+		end
+		return { op = op, material = p.material, center = vec(center) }
+	end)
+end
+
+-- Cheap place audit: spawns, misplaced scripts, unanchored dynamics, tiny parts,
+-- non-colliding slabs, empty GUI text, terrain variance. Bounded samples.
+function Rpc.place_audit(p)
+	local root = p.path and Values.resolve(p.path) or Workspace
+	local maxScan = math.clamp(p.max or 60000, 1000, 200000)
+	local issues = {}
+	local function issue(code, severity, inst)
+		local slot = issues[code]
+		if not slot then
+			slot = { code = code, severity = severity, count = 0, samples = {} }
+			issues[code] = slot
+		end
+		slot.count += 1
+		if #slot.samples < 12 then
+			table.insert(slot.samples, Values.pathOf(inst))
+		end
+	end
+	local scanned, spawns, parts = 0, 0, 0
+	local truncated = false
+	for _, inst in ipairs(root:GetDescendants()) do
+		scanned += 1
+		if scanned > maxScan then
+			truncated = true
+			break
+		end
+		if scanned % 4000 == 0 then
+			task.wait()
+		end
+		if inst:IsA("SpawnLocation") then
+			spawns += 1
+		end
+		if inst:IsA("BasePart") then
+			parts += 1
+			local vol = inst.Size.X * inst.Size.Y * inst.Size.Z
+			if vol < 0.02 then
+				issue("tiny_part", "info", inst)
+			end
+			if not inst.Anchored and not inst:FindFirstAncestorWhichIsA("Model") then
+				issue("unanchored_loose_part", "warn", inst)
+			end
+			if inst.Anchored and not inst.CanCollide and inst.Size.Y <= 1 and inst.Size.X >= 8 and inst.Size.Z >= 8 and inst.Name:lower():find("ground", 1, true) then
+				issue("noncolliding_ground_slab", "error", inst)
+			end
+		end
+		if inst:IsA("LocalScript") then
+			local parent = inst.Parent
+			if parent and (parent == game:GetService("ServerScriptService") or parent == game:GetService("ServerStorage")) then
+				issue("local_script_on_server", "warn", inst)
+			end
+		end
+		if inst:IsA("Script") then
+			local parent = inst.Parent
+			if parent and parent:IsA("StarterPlayer") then
+				issue("server_script_in_starter_player", "warn", inst)
+			end
+		end
+		if inst:IsA("TextLabel") or inst:IsA("TextButton") then
+			if (inst.Text or "") == "" and inst.Visible then
+				issue("empty_gui_text", "info", inst)
+			end
+		end
+	end
+	if spawns == 0 and root == Workspace then
+		issue("no_spawn_location", "error", Workspace)
+	end
+	local terrainInfo = nil
+	local heights = {}
+	for iz = 0, 4 do
+		for ix = 0, 4 do
+			local y = sampleRay(-32 + ix * 16, -32 + iz * 16, 500)
+			if y then
+				table.insert(heights, y)
+			end
+		end
+	end
+	if #heights >= 2 then
+		local lo, hi = math.huge, -math.huge
+		for _, y in ipairs(heights) do
+			lo, hi = math.min(lo, y), math.max(hi, y)
+		end
+		terrainInfo = { samples = #heights, min = round1(lo), max = round1(hi), variance = round1(hi - lo) }
+	end
+	local list = {}
+	for _, slot in pairs(issues) do
+		table.insert(list, slot)
+	end
+	table.sort(list, function(a, b)
+		local rank = { error = 1, warn = 2, info = 3 }
+		return (rank[a.severity] or 9) < (rank[b.severity] or 9)
+	end)
+	return {
+		path = Values.pathOf(root),
+		scanned = scanned,
+		truncated = truncated,
+		parts = parts,
+		spawns = spawns,
+		terrain = terrainInfo,
+		issues = list,
+	}
 end
 
 return Rpc

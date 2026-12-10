@@ -47,6 +47,10 @@ Reads come back typed: `{t: "Vector3", v: [x, y, z]}`, `{t: "Enum", name: "Neon"
 | `studio_search` | By `name` (part, any case), `class` (with inheritance), `tag`, `attribute` |
 | `studio_grep` | Text or Lua pattern in every script, with line numbers |
 | `studio_inspect` | Every readable property of an instance, attributes, tags, children by class |
+| `studio_outline` | One cheap pass: counts by class/material/tag, bounds, unanchored count, heaviest folders. Call before dozens of reads |
+| `studio_place_audit` | Health scan: spawns, misplaced scripts, unanchored loose parts, tiny parts, non-colliding ground slabs, empty GUI text, terrain variance |
+| `studio_bounds` | World bounds of one instance (center, size, lowest/highest part) |
+| `studio_terrain` | Shape/read Terrain: `read` counts, `heights` grid, `fill_block`/`fill_ball`/`fill_cyl`, `clear`, `smooth`. One call per region/material, never per-voxel |
 | `studio_set` | Change properties, attributes, tags, name, parent of many instances in one call |
 | `studio_create` | Instance trees: `{class, name, parent, properties, attributes, tags, source, children}` |
 | `studio_clone`, `studio_delete` | As named; one undo brings things back |
@@ -62,6 +66,9 @@ Reads come back typed: `{t: "Vector3", v: [x, y, z]}`, `{t: "Enum", name: "Neon"
 | `studio_register_animation` | Temporary id for a KeyframeSequence, for tests in this Studio only |
 | `studio_publish_animation` | Opens Roblox's upload window for a KeyframeSequence; the user confirms |
 | `studio_undo`, `studio_redo` | Studio's history |
+| `studio_tags` | `list` tag counts, or `add`/`remove`/`set` tags on many paths at once |
+| `studio_open_script` | Open a script in Studio's editor, optionally at a line |
+| `studio_wire_animations` | Register AnimSaves KeyframeSequences onto a rig's Animator (temporary ids) |
 | `send_to_studio` | Asset, effect or sound of this Creatorz project, with `parent` and `position` |
 | `studio_import_file` | Import a model file the user attached (or any path on disk): reads its contents, then uploads it to Open Cloud and inserts it in Studio |
 

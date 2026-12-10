@@ -52,6 +52,9 @@ const CORE_SKILLS = new Set([
   "creatorz-soundz",
   "creatorz-visualz",
   "creatorz-roblox-studio",
+  "creatorz-level-layout",
+  "creatorz-map-creation",
+  "creatorz-map-coherence",
   "creatorz-roblox-scripting",
   "creatorz-roblox-instances",
   "creatorz-roblox-remote-events",
@@ -67,6 +70,61 @@ const CORE_SKILLS = new Set([
   "creatorz-texturing",
 ]);
 
+/** Intent routing: keywords in the user's brief -> skills that MUST be read before acting. */
+const INTENT_RULES: { test: RegExp; skills: string[] }[] = [
+  { test: /\b(map|level|city|town|village|hub|stage|obby|parkour|island|terrain|mountain|forest biome|castle grounds|carte|ville|village|île|ile|niveau|parcours)\b/i, skills: ["creatorz-level-layout", "creatorz-map-creation", "creatorz-map-coherence", "creatorz-roblox-terrain"] },
+  { test: /(terrain|heightmap|voxel terrain|flood|waterfill|fillblock|fillball|writevoxels)/i, skills: ["creatorz-roblox-terrain", "creatorz-map-creation"] },
+  { test: /\b(building|house|city|tower|bridge|room|interior|exterior|bâtiment|batiment|maison|tour|pont|pièce|piece|architecture)\b/i, skills: ["creatorz-environments", "creatorz-map-coherence"] },
+  { test: /(car|vehicle|boat|plane|motorcycle|bike|voiture|véhicule|vehicule|bateau|avion|moto)/i, skills: ["creatorz-vehicles"] },
+  { test: /(dragon|monster|creature|boss|animal|pet|golem|créature|creature|monstre|boss|animal|dragon)/i, skills: ["creatorz-creatures", "creatorz-rigging", "creatorz-animation"] },
+  { test: /(character|humanoid|knight|warrior|avatar|personnage|chevalier|guerrier|humano)/i, skills: ["creatorz-characters", "creatorz-rigging", "creatorz-animation"] },
+  { test: /(sword|weapon|gun|item|prop|tool|arm|épée|epee|arme|objet|accessoire)/i, skills: ["creatorz-props-weapons"] },
+  { test: /(tree|rock|bush|grass|nature|plant|arbre|rocher|buisson|herbe|nature|plante)/i, skills: ["creatorz-lowpoly-nature", "creatorz-environments"] },
+  { test: /(rig|skeleton|motor6d|bones|joint|pivot|articulation|squelette)/i, skills: ["creatorz-rigging", "creatorz-auto-rig"] },
+  { test: /(animat|walk cycle|idle|attack|motion|animation|marche|attaque|mouvement)/i, skills: ["creatorz-animation", "creatorz-motion-library", "creatorz-roblox-animation"] },
+  { test: /(sound|audio|music|sfx|voice|son|musique|voix|bruit)/i, skills: ["creatorz-soundz", "creatorz-sfx-library", "creatorz-roblox-audio"] },
+  { test: /(effect|particle|vfx|fire|explosion|magic|smoke|effet|particule|feu|explosion|magie|fumée)/i, skills: ["creatorz-visualz", "creatorz-vfx-library"] },
+  { test: /(sync|lip.?sync|footstep|impact sound|son d'impact|pas)/i, skills: ["creatorz-av-sync"] },
+  { test: /(script|server|client|remote|datastore|leaderboard|gamepass|shop system|combat system|code|lau|script|serveur|client)/i, skills: ["creatorz-roblox-scripting", "creatorz-lua-development"] },
+  { test: /(datastore|save|data|sauvegarde|données|donnees|inventaire persistant)/i, skills: ["creatorz-roblox-datastore", "creatorz-roblox-security"] },
+  { test: /(remote|networking|replication|client.?server|réseau|reseau)/i, skills: ["creatorz-roblox-remote-events", "creatorz-roblox-security"] },
+  { test: /(exploit|cheat|security|sécur|secur|anticheat|validate)/i, skills: ["creatorz-roblox-security"] },
+  { test: /(ui|gui|hud|menu|shop|interface|inventory|dialogue|écran|ecran)/i, skills: ["creatorz-roblox-ui", "creatorz-designz"] },
+  { test: /(perform|optim|lag|fps|memory|streaming|perf|optimis|ram|mémoire)/i, skills: ["creatorz-roblox-optimization", "creatorz-zfight-audit"] },
+  { test: /(z.?fight|flicker|coplanar|z-fight|clignote|scintill)/i, skills: ["creatorz-zfight-audit"] },
+  { test: /(test|debug|playtest|bug|error|fix|audit|vérif|verif|test|bug|erreur|réparer)/i, skills: ["creatorz-roblox-testing", "creatorz-quality-review"] },
+  { test: /(game idea|full game|complete game|tycoon|simulator|obby game|idée de jeu|idee de jeu|jeu complet)/i, skills: ["creatorz-game-blueprint"] },
+  { test: /(texture|pbr|material|roughness|metalness|uv|texture|matériau|materiau)/i, skills: ["creatorz-texturing", "creatorz-pbr-materials"] },
+  { test: /(camera|cutscene|cinematic|caméra|camera|cinématique)/i, skills: ["creatorz-roblox-camera"] },
+  { test: /(pathfind|ai movement|npc|ennemi|enemy|pathfinding)/i, skills: ["creatorz-roblox-pathfinding"] },
+  { test: /(physics|collision|ragdoll|vehicle physics|physique|collision)/i, skills: ["creatorz-roblox-physics"] },
+  { test: /(tween|lerp|smooth movement|animation fluide)/i, skills: ["creatorz-roblox-tweening"] },
+  { test: /(chat|textchat|message|discussion)/i, skills: ["creatorz-roblox-chat"] },
+  { test: /(monet|gamepass|dev product|purchase|argent|monétisation|achat)/i, skills: ["creatorz-roblox-monetization", "creatorz-roblox-security"] },
+  { test: /(avatar|character customization|outfit|cosmetic|personnalisation)/i, skills: ["creatorz-roblox-avatar"] },
+  { test: /(reference|realistic|photo|dimensions|réaliste|photo|référence|reference)/i, skills: ["creatorz-web-research"] },
+  { test: /(audit|check|review|inspect|diagnos|audite|vérifie|verifie|inspecte|diagnostic)/i, skills: ["creatorz-roblox-testing", "creatorz-quality-review", "creatorz-map-coherence"] },
+];
+
+const KNOWN_SKILLS = new Set(SKILLS.map((s) => s.id));
+
+/** Skills the brief makes relevant. Deterministic keyword routing, capped and deduped. */
+export function routedSkills(prompt: string): string[] {
+  const out: string[] = [];
+  for (const rule of INTENT_RULES) {
+    if (!rule.test.test(prompt)) continue;
+    for (const id of rule.skills) if (KNOWN_SKILLS.has(id) && !out.includes(id)) out.push(id);
+    if (out.length >= 6) break;
+  }
+  return out.slice(0, 6);
+}
+
+function mustReadPrompt(prompt: string): string {
+  const skills = routedSkills(prompt);
+  if (!skills.length) return "";
+  return `## Read first (this brief)\nBefore building or editing anything, read these skills with read_skill / the Skill tool / their SKILL.md, in this order: ${skills.map((s) => `**${s}**`).join(", ")}. Apply their rules — they override generic habits. If one is disabled or missing, say so and continue with the rest.`;
+}
+
 export interface InstructionOptions {
   /** Shorter instructions, fewer skills listed, batched work requested */
   economy?: boolean;
@@ -74,8 +132,14 @@ export interface InstructionOptions {
   webSearch?: boolean;
 }
 
+const GATE = `## Completion gates (never skip)
+- **Roblox:** after writing scripts or changing the place, run \`studio_playtest\`, read \`studio_output(level: "warning")\` and fix errors before summarizing. Visual work also needs one \`studio_screenshot\` you actually looked at.
+- **Asset:** before the final summary run \`validate_asset\` and \`render_views\` (front/right/iso); fix every HIGH issue, then MEDIUM ones that read badly. A screenshot/render you did not look at does not count.
+- **Sound/Visualz:** \`render_sound\` / \`render_effect\` after the last significant change; compare against the real thing in creatorz-sfx-library / creatorz-vfx-library.
+- If a gate cannot run (Studio not connected, no key), say so plainly — never claim a check you did not do.`;
+
 function instructionExtras(o: InstructionOptions): string {
-  const out: string[] = [];
+  const out: string[] = [GATE];
   if (o.economy)
     out.push(`## Token economy (on for this run)
 - One \`batch\` per phase instead of many small calls (blockout, details, colors, rig).
@@ -96,7 +160,7 @@ function instructionExtras(o: InstructionOptions): string {
 const STUDIO_BRIEF: Record<Exclude<Studio, "model">, { role: string; rules: string }> = {
   roblox: {
     role: "You are the lead Roblox engineer inside **Creatorz**, connected to the user's Roblox Studio through the Creatorz plugin with a plugin's permissions: you can read and change anything in the place, write and edit scripts, run Luau in Studio and run play tests. You also have every Creatorz studio: you can make the models, animations, effects and sounds the game needs, then put them in and wire them with scripts.",
-    rules: `1. Read **creatorz-roblox-studio** and **creatorz-roblox-scripting** first, **creatorz-game-blueprint** whenever the brief is a game idea or a complete feature set, and **creatorz-roblox-ui** before any interface.
+    rules: `1. Read **creatorz-roblox-studio** and **creatorz-roblox-scripting** first, **creatorz-game-blueprint** whenever the brief is a game idea or a complete feature set, **creatorz-roblox-ui** before any interface, and **creatorz-level-layout** + **creatorz-map-creation** + **creatorz-map-coherence** before building, extending or auditing any map, place, city, hub, stage or level.
 2. Start with \`studio_info\` then \`studio_tree\` to see every part, folder, model, script and GUI at once. Then look closer with \`studio_explore\`, \`studio_search\`, \`studio_grep\`, \`studio_read_script\`, \`studio_inspect\`. Learn how the place is organised and follow its conventions, names and style.
 3. Write code with \`studio_write_script\`: server logic in ServerScriptService, shared modules in ReplicatedStorage, client code in StarterPlayerScripts or StarterGui. The server owns the truth: validate everything a client sends and rate-limit remotes. Use \`edits\` for small changes to existing scripts instead of rewriting them.
 4. \`studio_run_luau\` runs code in edit mode for setup, bulk changes and measurements. \`studio_create\`, \`studio_set\`, \`studio_clone\` and \`studio_delete\` make direct edits.
@@ -107,7 +171,9 @@ const STUDIO_BRIEF: Record<Exclude<Studio, "model">, { role: string; rules: stri
 9. The user watches Studio live in Creatorz, with every call you make listed as it happens. Show them what you work on: select it with \`studio_select\` and frame it with \`studio_camera\` before and after a visible change.
 10. Animations made in Creatorz are imported, never recreated: \`studio_import_animation\` rebuilds the exact KeyframeSequences and wires them to the Animator. Use the returned ids, play them with \`Animator:LoadAnimation\`, and publish each clip when the game must keep working outside this Studio. Re-keying a Creatorz clip by hand, tweening a rig or approximating the motion is a failed answer.
 11. When the brief carries reference images, open every one before designing. They are the specification: clone the layout, spacing, type, colours, icons and proportions in the chosen style, then compare your result with \`studio_screenshot\` and fix the gaps. A plausible approximation is not a clone.
-12. An idea is enough: plan the complete game (systems, data, remotes, UI, content, progression, tests) with **creatorz-game-blueprint**, then build it end to end. Do not stop at a grey prototype or one feature when the idea implies a playable loop.`,
+12. An idea is enough: plan the complete game (systems, data, remotes, UI, content, progression, tests) with **creatorz-game-blueprint**, then build it end to end. Do not stop at a grey prototype or one feature when the idea implies a playable loop.
+13. **Maps:** start with the one-page plan from **creatorz-level-layout** (zones, routes, landmarks, budget) and an identity sheet from **creatorz-map-coherence** (palette, materials, scale anchors, light/fog). Shape terrain first with \`studio_terrain\` (one call per region/material, never per-voxel writes), block out districts and routes, then dress them from a small kit of repeated variants — never a pile of unique one-off boxes. Prove the map by walking its routes in the playtest (spawn → landmark → objective → back) and screenshotting spawn and zone entrances; run the coherence drift audit and \`studio_place_audit\` before calling it done, and re-read the identity sheet before extending a world a previous session built.
+14. **Cheap scans first.** Before dozens of reads or edits: \`studio_outline\` (counts by class/material/tag, bounds, top heavy folders) and \`studio_place_audit\` (anchors, collisions, scripts errors, small parts, unanchored dynamics, GUI text, terrain height) give the map in one call. Budget the run: keep a mental tally of tool calls; after ~40% spent, stop exploring and apply what you know; finish with playtest + screenshot gates, never with a bare "done".`,
   },
   animatorz: {
     role: "You are the lead character animator inside **Creatorz**. You receive a model, make sure it has a correct skeleton, and give it motion with weight and intent. The user watches the viewport while you work.",
@@ -331,6 +397,8 @@ function studioTask(doc: ProjectDoc, o: TaskOptions, studio: Exclude<Studio, "mo
     lines.push("");
     lines.push(`This Creatorz project: ${sceneSummary(doc)}`);
     lines.push("Report progress with log_progress and end with a short summary of what changed in the place.");
+    const must = mustReadPrompt(o.prompt);
+    if (must) lines.push("", must);
     return lines.join("\n");
   }
   if (studio === "soundz") lines.push(`${doc.project.sounds?.length ? "Work on the sounds of this project" : "Create the sound effect described here"}:\n\n${brief}`);
@@ -342,6 +410,8 @@ function studioTask(doc: ProjectDoc, o: TaskOptions, studio: Exclude<Studio, "mo
   lines.push("");
   lines.push(sceneSummary(doc));
   lines.push("Report progress with log_progress and end with a short summary.");
+  const must = mustReadPrompt(o.prompt);
+  if (must) lines.push("", must);
   return lines.join("\n");
 }
 
@@ -414,6 +484,8 @@ export function buildTaskPrompt(doc: ProjectDoc, o: TaskOptions, includeContext 
     lines.push(annotationsPrompt(o.annotations));
   }
   if (called) lines.push("", called);
+  const must = mustReadPrompt(o.prompt);
+  if (must) lines.push("", must);
   lines.push("Remember: report progress with log_progress, and end with a short summary for the user.");
   return lines.join("\n");
 }

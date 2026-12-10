@@ -5,7 +5,7 @@ import { getProvider } from "../providers/catalog";
 import { localModelList } from "../providers/models";
 import { modeOf, studioOf, uid } from "../core/project";
 import { ipc, onAgentEvent, isTauri } from "../lib/ipc";
-import { buildInstructions, buildTaskPrompt, type TaskOptions } from "./prompts";
+import { buildInstructions, buildTaskPrompt, routedSkills, type TaskOptions } from "./prompts";
 import { handleClaudeEvent, handleCodexEvent, handleOpencodeEvent, type CliRunState } from "./cli";
 import { runApiAgent } from "./api";
 import { useHistory } from "../store/history";
@@ -118,7 +118,10 @@ async function begin(doc: ProjectDoc, req: GenerateRequest, agent: AgentChoice, 
     if (req.images?.length) doc.log({ kind: "system", level: "info", text: `${req.images.length} reference image${req.images.length === 1 ? "" : "s"} attached.` });
   }
   const instructions = buildInstructions(settings, kind, modeOf(doc.project), studioOf(doc.project), { economy, webSearch: settings.webSearch.enabled });
-  if (doc.rememberContext) doc.context.lastRun = { status: "interrupted", label: doc.gen.label ?? kind, at: Date.now() };
+  const routed = routedSkills(req.prompt);
+  doc.gen.skillsRead = [];
+  if (routed.length) doc.gen.skillsRead = [...routed];
+  if (doc.rememberContext) doc.context.lastRun = { status: "interrupted", label: doc.gen.label ?? kind, at: Date.now(), skills: routed.length ? [...routed] : undefined };
   doc.touch(false);
   logger.info("agent", `Run ${runId} · ${label.title}${label.subtitle ? ` / ${label.subtitle}` : ""}${depth ? " (fallback)" : ""}${economy ? " · eco" : ""}`, { prompt: req.prompt.slice(0, 200), annotations: annotations.length, instructions: instructions.length });
 
@@ -243,11 +246,23 @@ export function revertGeneration(doc: ProjectDoc) {
 
 function finish(doc: ProjectDoc, status: "done" | "error" | "cancelled", error?: string) {
   if (doc.gen.status !== "running") return;
-  logger.info("agent", `Run ${doc.gen.runId ?? "?"} finished: ${status}`, { calls: doc.gen.toolCalls, phase: doc.gen.phase, error: error?.slice(0, 300) });
+  const startedAt = doc.gen.startedAt ?? Date.now();
+  const endedAt = Date.now();
+  const durationMs = Math.max(0, endedAt - startedAt);
+  const skills = [...new Set(doc.gen.skillsRead ?? [])].slice(0, 8);
+  logger.info("agent", `Run ${doc.gen.runId ?? "?"} finished: ${status}`, { calls: doc.gen.toolCalls, phase: doc.gen.phase, skills, durationMs, error: error?.slice(0, 300) });
   doc.cancelQuestions();
-  doc.gen = { ...doc.gen, status, endedAt: Date.now(), progress: status === "done" ? 100 : doc.gen.progress, phase: status === "done" ? "done" : doc.gen.phase };
+  doc.gen = { ...doc.gen, status, endedAt, progress: status === "done" ? 100 : doc.gen.progress, phase: status === "done" ? "done" : doc.gen.phase };
   if (doc.rememberContext) {
-    doc.context.lastRun = { status, label: doc.gen.label ?? "", at: Date.now() };
+    doc.context.lastRun = {
+      status,
+      label: doc.gen.label ?? "",
+      at: endedAt,
+      toolCalls: doc.gen.toolCalls,
+      durationMs,
+      ...(error ? { error: error.slice(0, 300) } : {}),
+      ...(skills.length ? { skills } : {}),
+    };
     doc.context.updatedAt = Date.now();
   }
   if (status === "error") {

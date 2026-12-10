@@ -4,7 +4,7 @@
  * routing block below so the agent reaches for the right skills and tools itself.
  */
 
-export type MentionId = "visualz" | "soundz" | "animatorz" | "modelz" | "roblox" | "designz" | "game" | "web" | "mystuff" | "picturz";
+export type MentionId = "visualz" | "soundz" | "animatorz" | "modelz" | "roblox" | "designz" | "game" | "web" | "mystuff" | "picturz" | "map";
 
 export interface MentionDef {
   id: MentionId;
@@ -78,6 +78,13 @@ export const MENTIONS: MentionDef[] = [
     hint: "Generate an exact image from code, or use ForgeGUI",
     skill: "creatorz-picturz",
     route: "the user called @picturz: generate an exact image — call picturz_generate with a scene `spec` (deterministic canvas rendering: gradients, measured wrapping text, shapes — no SVG) and/or picturz_forgegui when a ForgeGUI key is connected (thumbnail/gui/icon/avatar/sfx/model_3d generation with credits). Read creatorz-picturz first for sizes, presets and how to save results into My Stuff. Always look at the returned image and iterate on the spec if it is off.",
+  },
+  {
+    id: "map",
+    label: "Map",
+    hint: "Create or fix a whole Roblox map: layout, terrain, dressing, coherence",
+    skill: "creatorz-map-creation",
+    route: "the user called @map: create or extend the connected place as a real map — read creatorz-level-layout, creatorz-map-creation and creatorz-map-coherence first; write the one-page plan (zones, ranked routes, landmarks, budget) and the identity sheet (palette, materials, scale anchors, light/fog) before placing geometry; shape terrain, block out districts and routes, dress them from a small kit of repeated variants, then prove it by walking the routes in studio_playtest and run the coherence drift audit. The place is the deliverable, not the boxes.",
   },
   {
     id: "web",

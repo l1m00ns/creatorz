@@ -226,6 +226,18 @@ function describe(kind: "tree" | "asset" | "rpc", name: string, payload: unknown
       return { kind: "change", label: name === "register_animation" ? "Register animation" : "Publish animation", detail: p.path, path: p.path };
     case "wire_animations":
       return { kind: "change", label: "Wire animations", detail: p.path, path: p.path };
+    case "outline":
+      return { kind: "read", label: "Outline", detail: p.path ?? "Workspace", path: p.path };
+    case "bounds":
+      return { kind: "read", label: "Bounds", detail: p.path, path: p.path };
+    case "terrain":
+      return { kind: "change", label: `Terrain ${p.op ?? "read"}`, detail: p.material, path: undefined };
+    case "tags":
+      return { kind: "change", label: `Tags ${p.op ?? "list"}`, detail: (p.tags ?? []).join(", ") };
+    case "place_audit":
+      return { kind: "read", label: "Place audit", detail: p.path ?? "Workspace", path: p.path };
+    case "open_script":
+      return { kind: "read", label: "Open script", detail: p.path, path: p.path };
     case "import_animation":
       return { kind: "change", label: "Import animations", detail: p.target, path: p.target };
     case "undo":
@@ -299,7 +311,8 @@ async function upload(assetType: "Model" | "Audio" | "Decal", displayName: strin
 }
 
 /** Methods that only read; anything else may have changed the place. */
-const READS = new Set(["info", "explore", "search", "grep", "inspect", "script_read", "camera", "select", "open_script"]);
+const READS = new Set(["info", "explore", "search", "grep", "inspect", "script_read", "camera", "select", "open_script", "outline", "bounds", "place_audit"]);
+const TERRAIN_READ = new Set(["read", "heights"]);
 
 /** Fired after something may have changed in Studio, so open views can reload. */
 export const STUDIO_CHANGED = "creatorz:studio-changed";
@@ -311,7 +324,9 @@ export async function studioRpc(method: string, params: unknown, timeout = 120_0
     const r = await send("rpc", method, params ?? {}, timeout, quiet);
     return r.data;
   } finally {
-    if (!READS.has(method)) changed();
+    const op = (params as { op?: string } | undefined)?.op;
+    const silent = READS.has(method) || (method === "terrain" && TERRAIN_READ.has(op ?? "read")) || (method === "tags" && op === "list");
+    if (!silent) changed();
   }
 }
 
